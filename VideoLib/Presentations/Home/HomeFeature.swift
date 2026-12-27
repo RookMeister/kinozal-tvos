@@ -26,9 +26,11 @@ struct HomeFeature {
         fileprivate var saved: Category?
         fileprivate var nextPage: Categories?
 
-        /// What Home shows: the saved shelf until the site answers.
+        /// What Home shows: the saved shelf until the site answers. With nothing saved the shelf waits for the banner, which
+        /// would push it down a moment later.
         var shelves: DataState<[Category]> {
-            if let saved, categories.isLoading { .data([saved]) } else { categories }
+            if let saved, categories.isLoading { return .data([saved]) }
+            return categories.data != nil && slides.isEmpty && !heroFailed ? .loading : categories
         }
     }
 
@@ -203,7 +205,11 @@ struct HomeFeature {
             for (index, movie) in movies.enumerated() {
                 // The first at once (it's on screen); the rest at a person's pace, the banner turns every 10 s anyway.
                 if index > 0 { try await BrowsePace.next() }
-                guard let details = try? await getMovieDetailsUseCase(movieId: movie.movieId) else { continue }
+                guard let details = try? await getMovieDetailsUseCase(movieId: movie.movieId) else {
+                    // The shelves wait for the first one only.
+                    if index == 0, !isQuiet { await send(.heroLoaded([])) }
+                    continue
+                }
 
                 hero.append(details)
 
