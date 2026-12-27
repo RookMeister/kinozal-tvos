@@ -11,11 +11,19 @@ struct WatchingCard: View {
     private var note: String {
         if movie.watched { return "Просмотрено" }
         let info = movie.watchingInfo.trim()
-        return [info.isEmpty ? movie.years : info, progress?.remainingText ?? movie.episodesLeft].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        // The episode is on the poster already.
+        let line = movie.place != nil ? movie.voice : info.isEmpty ? movie.years : info
+        return [line, progress?.remainingText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// «2 сезон, 5 серия» and «Ещё 3 серии».
+    private var place: [String] {
+        guard !movie.watched else { return [] }
+        return [movie.place.map { "\($0.season) сезон, \($0.episode) серия" }, movie.episodesLeft].compactMap { $0 }
     }
 
     var body: some View {
-        PosterCard(movie: movie.simple, note: note, progress: progress?.fraction, isDimmed: movie.watched)
+        PosterCard(movie: movie.simple, note: note, progress: progress?.fraction, place: place, isDimmed: movie.watched)
     }
 }
 

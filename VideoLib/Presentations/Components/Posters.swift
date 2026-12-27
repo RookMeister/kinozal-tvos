@@ -113,6 +113,8 @@ struct PosterCard: View {
     var note: String?
     /// How far in (0…1): a bar at the poster's foot.
     var progress: Double?
+    /// On the poster itself, at its foot: the episode you're on, how many are left.
+    var place: [String] = []
     var isDimmed = false
 
     /// The card's own: the title may be on several shelves, and `movie.id` may be new each time.
@@ -127,11 +129,25 @@ struct PosterCard: View {
         } label: {
             SiteImage(url: CoverCache.shared[movie.movieId.id] ?? movie.poster, fallback: movie.poster, size: Metrics.poster)
                 .overlay(alignment: .bottom) {
-                    if let progress {
-                        ProgressView(value: progress)
-                            .tint(Color(.accent))
-                            .padding(12)
-                            .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+                    if progress != nil || !place.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(place, id: \.self) { line in
+                                Text(verbatim: line)
+                                    .font(.caption2.weight(line == place.first ? .bold : .medium))
+                                    .foregroundStyle(.white.opacity(line == place.first ? 1 : 0.8))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                            if let progress {
+                                ProgressView(value: progress)
+                                    .tint(Color(.accent))
+                                    .padding(.top, 6)
+                            }
+                        }
+                        .padding(12)
+                        .padding(.top, place.isEmpty ? 0 : 50)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
                     }
                 }
                 .overlay(alignment: .topTrailing) {
