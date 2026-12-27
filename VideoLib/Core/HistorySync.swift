@@ -3,6 +3,7 @@ import Dependencies
 import Foundation
 import GRDB
 import Observation
+import UIKit
 
 /// How the exchange is going, for the settings.
 @Observable
@@ -10,13 +11,15 @@ import Observation
 final class SyncState {
     static let shared = SyncState()
 
-    fileprivate(set) var address = SyncServer.saved?.address
+    fileprivate(set) var isConnected = SyncAccess.saved != nil
+    /// The sign-in at Yandex has run out.
+    fileprivate(set) var isSignedOut = false
     fileprivate(set) var isRunning = false
     fileprivate(set) var lastAt: Date?
     fileprivate(set) var trouble: String?
 }
 
-/// Keeps «История» and where things were left the same on the user's devices, through a server of their own. With no
+/// Keeps «История» and where things were left the same on the user's devices, through their own Yandex Disk. With no
 /// connection the journal is as it always was; what's missed goes later. It only writes the journal: nothing it brings is
 /// told to the site or MyShows, the device it was watched on has done that.
 actor HistorySync {
@@ -24,10 +27,11 @@ actor HistorySync {
 
     @Dependency(\.defaultDatabase) private var database
 
-    private var server = SyncServer.saved
+    private var access = SyncAccess.saved
+    private var folder: SyncFolder?
     private var running: Task<Void, Never>?
     private var again = false
-    private var isRefused = false
+    private var isSignedOut = false
 
     /// Called once, at launch, after `SiteAccount.start`.
     nonisolated func start() {
@@ -80,58 +84,103 @@ actor HistorySync {
     }
 
     private func exchange() async {
-        guard let server, !isRefused, Defaults[.isLoggedIn], let account = Defaults[.historyAccount], !Connectivity.shared.isOffline else { return }
+        guard let access, !isSignedOut, Defaults[.isLoggedIn], let account = Defaults[.historyAccount], !Connectivity.shared.isOffline else { return }
         await MainActor.run { SyncState.shared.isRunning = true }
         var trouble: String?
         do {
-            var goesOn = true
-            while goesOn {
-                guard let request = try await request(account) else { break }
-                let answer = try await server.sync(request)
-                // Disconnected, or connected to another one meanwhile.
-                guard self.server?.token == server.token else { break }
-                goesOn = try await take(answer, of: request, account, device: server.deviceId)
-            }
-        } catch let failure as SyncServer.Failure {
+            try await exchange(account, access)
+        } catch let failure as YandexDisk.Failure {
             trouble = failure.text
-            if case .unauthorized = failure { isRefused = true }
+            // Not if it's connected anew meanwhile.
+            if case .signedOut = failure, self.access?.token == access.token { isSignedOut = true }
         } catch {
-            trouble = "Не удалось записать историю: \(error.localizedDescription)"
+            trouble = "Не удалось обменяться историей: \(error.localizedDescription)"
         }
-        let result = trouble
+        let (result, isSignedOut) = (trouble, isSignedOut)
         await MainActor.run {
             SyncState.shared.isRunning = false
+            SyncState.shared.isSignedOut = isSignedOut
             SyncState.shared.trouble = result
             if result == nil { SyncState.shared.lastAt = .now }
         }
     }
 
-    /// Something here that the server hasn't.
+    /// Takes what the others have written, then writes what's new here. Everything on the Disk is read before anything is
+    /// written: a device that has lost its history gets it back first.
+    private func exchange(_ account: String, _ access: SyncAccess) async throws {
+        guard let key = SyncKey(access.code) else { throw YandexDisk.Failure.badKey }
+        let disk = YandexDisk(token: access.token)
+        var folder = SyncFolder(account: key.name(of: account), device: access.device)
+        if let known = self.folder, known.account == folder.account, known.device == folder.device { folder = known }
+
+        let listed = try await disk.files()
+        for name in folder.unread(listed) {
+            let file = try await Self.open(name, on: disk, key)
+            for start in stride(from: 0, to: file.records.count, by: SyncJournal.page) {
+                guard isCurrent(access), try await take(Array(file.records[start...].prefix(SyncJournal.page)), account) else { return }
+            }
+            folder.didRead(name, md5: listed[name] ?? "", records: file.records)
+        }
+
+        let needsAll = folder.needsAll(listed)
+        let unsent = try await database.write { db -> [String]? in
+            guard try Self.look(account, db) else { return nil }
+            try Self.run(SyncJournal.met, db)
+            return try String.fetchAll(db, sql: needsAll ? SyncJournal.all : SyncJournal.unsent)
+        }
+        guard let unsent, isCurrent(access) else { return }
+        self.folder = folder
+        guard !unsent.isEmpty else { return }
+
+        let device = await UIDevice.current.name
+        func write(_ records: [String], to name: String) async throws {
+            let data = try SyncFile(device: access.device, name: device, records: records).sealed(file: name, key: key)
+            let md5 = try await disk.write(data, to: name)
+            folder.didWrite(name, md5: md5)
+        }
+        if needsAll {
+            try await write(unsent, to: folder.all)
+            if listed[folder.new] != nil { try await write([], to: folder.new) }
+        } else {
+            folder.add(unsent)
+            try await write(folder.records, to: folder.new)
+        }
+        guard isCurrent(access) else { return }
+        self.folder = folder
+        try await database.write { db in
+            guard try SiteAccount.active(db) == account else { return }
+            try Self.run(SyncJournal.sent(unsent), db)
+        }
+    }
+
+    /// Neither disconnected nor connected to another one meanwhile.
+    private func isCurrent(_ access: SyncAccess) -> Bool { self.access?.token == access.token }
+
+    private static func open(_ name: String, on disk: YandexDisk, _ key: SyncKey) async throws -> SyncFile {
+        do {
+            return try SyncFile(await disk.read(name), file: name, key: key)
+        } catch SyncFile.Failure.newer {
+            throw YandexDisk.Failure.newer
+        } catch is SyncFile.Failure {
+            throw YandexDisk.Failure.badKey
+        }
+    }
+
+    /// Something here that the Disk hasn't.
     private func hasNews() async -> Bool {
-        guard server != nil, let account = Defaults[.historyAccount] else { return false }
+        guard access != nil, let account = Defaults[.historyAccount] else { return false }
         return (try? await database.write { db in
             guard try Self.look(account, db) else { return false }
             return try Int.fetchOne(db, sql: SyncJournal.waiting) ?? 0 > 0
         }) ?? false
     }
 
-    /// nil: the history here is being changed for another account's.
-    private func request(_ account: String) async throws -> String? {
+    /// false: the history here is being changed for another account's.
+    private func take(_ records: [String], _ account: String) async throws -> Bool {
         try await database.write { db in
-            guard try Self.look(account, db) else { return nil }
-            return try String.fetchOne(db, sql: SyncJournal.request)
-        }
-    }
-
-    /// Whether there's more to exchange.
-    private func take(_ answer: String, of request: String, _ account: String, device: String) async throws -> Bool {
-        struct Answer: Decodable { let epoch: String; let cursor: Int64; let more: Bool }
-        guard let head = try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)) else { throw SyncServer.Failure.strange(200) }
-        return try await database.write { db in
-            // What's changed here since the request is noted first: it's later than what came.
+            // What's changed here is noted first: it's later than what came.
             guard try Self.look(account, db) else { return false }
-            try Self.run(SyncJournal.sent(request), db)
-            let news = SyncJournal.news(answer, device: device)
+            let news = SyncJournal.news(records)
             for record in try String.fetchAll(db, sql: news.sql, arguments: StatementArguments(news.values)) {
                 // One that can't be written here doesn't hold up the rest.
                 try? db.inSavepoint {
@@ -139,8 +188,7 @@ actor HistorySync {
                     return .commit
                 }
             }
-            for step in SyncJournal.reached("\(head.cursor)", epoch: head.epoch) { try Self.run(step, db) }
-            return try head.more || Int.fetchOne(db, sql: SyncJournal.waiting) ?? 0 > 0
+            return true
         }
     }
 
@@ -175,35 +223,62 @@ actor HistorySync {
 
     // MARK: Connecting
 
-    func connect(_ address: URL, code: String, name: String) async throws {
-        let new = try await SyncServer.pair(address, code: code, name: name)
+    /// `code`: the history's, from another device. Without it the first device makes one; if there's a history on the Disk
+    /// already, `needsKey` is thrown.
+    func connect(_ disk: YandexDisk, code: String?) async throws {
+        let saved = SyncAccess.saved
+        let file = try await disk.files().keys.filter(SyncFolder.isHistory).min()
+        let key: SyncKey
+        if let code {
+            guard let typed = SyncKey(code) else { throw YandexDisk.Failure.badKey }
+            key = typed
+        } else if let known = saved.flatMap({ SyncKey($0.code) }) {
+            key = known
+        } else if file == nil {
+            key = .new()
+        } else {
+            throw YandexDisk.Failure.needsKey
+        }
+        if let file {
+            do {
+                _ = try await Self.open(file, on: disk, key)
+            } catch YandexDisk.Failure.badKey where code == nil {
+                throw YandexDisk.Failure.needsKey
+            }
+        }
+
+        let device = saved?.device ?? UUID().uuidString.lowercased().replacing("-", with: "")
+        let new = SyncAccess(token: disk.token, device: device, code: key.code)
         try await database.write { db in for step in SyncJournal.forget { try Self.run(step, db) } }
         guard new.save() else { throw CocoaError(.fileWriteUnknown) }
-        server = new
-        isRefused = false
+        access = new
+        folder = nil
+        isSignedOut = false
         await MainActor.run {
-            SyncState.shared.address = address
+            SyncState.shared.isConnected = true
+            SyncState.shared.isSignedOut = false
             SyncState.shared.trouble = nil
         }
         // The first exchange may take a while: the settings don't wait for it.
         Task { await sync() }
     }
 
-    /// The history stays here, and on the server for the others.
+    /// The history stays here, and on the Disk for the others.
     func disconnect() async {
-        if let server { try? await server.disconnect(server.deviceId) }
-        server = nil
-        SyncServer.forget()
+        access = nil
+        folder = nil
+        isSignedOut = false
+        SyncAccess.forget()
         await MainActor.run {
-            SyncState.shared.address = nil
+            SyncState.shared.isConnected = false
+            SyncState.shared.isSignedOut = false
             SyncState.shared.lastAt = nil
             SyncState.shared.trouble = nil
         }
     }
 
-    func devices() async throws -> [SyncServer.Device] { try await server?.devices() ?? [] }
-    func newCode() async throws -> SyncServer.Code? { try await server?.newCode() }
-    func remove(_ device: SyncServer.Device) async throws { try await server?.disconnect(device.id) }
+    /// The history's code, for another device.
+    var code: String? { access.flatMap { SyncKey($0.code)?.shown } }
 }
 
 /// The parts of the history that are kept in the settings.

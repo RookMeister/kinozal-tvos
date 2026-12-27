@@ -17,7 +17,7 @@ struct SettingsView: View {
     @State private var isAddressShown = false
     @State private var isTokenShown = false
     @State private var isQualityShown = false
-    @State private var isServerShown = false
+    @State private var isDiskShown = false
     @State private var hasToken = MyShowsToken.isSet
 
     var body: some View {
@@ -57,7 +57,7 @@ struct SettingsView: View {
                 }
 
                 MyShowsSettings(hasToken: $hasToken) { isTokenShown = true }
-                DevicesSettings { isServerShown = true }
+                DevicesSettings { isDiskShown = true }
             }
             .scrollClipDisabled()
             .frame(width: 960)
@@ -75,8 +75,8 @@ struct SettingsView: View {
                 isTokenShown = false
             }
         }
-        .fullScreenCover(isPresented: $isServerShown) {
-            SyncServerView { isServerShown = false }
+        .fullScreenCover(isPresented: $isDiskShown) {
+            SyncDiskView { isDiskShown = false }
         }
         // Each account has its own token.
         .onChange(of: isLoggedIn) { hasToken = MyShowsToken.isSet }

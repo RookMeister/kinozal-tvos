@@ -712,33 +712,29 @@ expect(MonthGrid.moved(moment(3, 1, 12), by: -1, now: calendarNow, calendar: mos
 expect(MonthGrid.moved(moment(12, 7), by: 7, now: calendarNow, calendar: moscow), calendarNow, "calendar: no further than today")
 expect(ReleaseDay.long(moment(12, 8), calendar: moscow), "Вторник, 8 декабря 2026", "calendar: the day in words")
 
-// The history on several devices: made-up viewings, a database for each, and a server that keeps the later change.
-final class SyncServer {
-    var records: [String: (kind: String, id: String, stamp: Int, data: Any, device: String, revision: Int)] = [:]
-    var revision = 0
-    var epoch = "e1"
+// The history on several devices: made-up viewings, a database for each, and a Disk that keeps their files.
+final class SyncDisk {
+    var files: [String: (md5: String, records: [String])] = [:]
+    var writes = 0
+    var listed: [String: String] { files.mapValues(\.md5) }
 
-    func answer(_ request: String, from device: String) -> String {
-        let asked = try! JSONSerialization.jsonObject(with: Data(request.utf8)) as! [String: Any]
-        for change in asked["changes"] as! [[String: Any]] {
-            let (kind, id, stamp) = (change["kind"] as! String, change["id"] as! String, change["stamp"] as! Int)
-            let key = "\(asked["account"]!)|\(kind)|\(id)"
-            revision += 1
-            if stamp > records[key]?.stamp ?? -1 { records[key] = (kind, id, stamp, change["data"]!, device, revision) }
-        }
-        let news = records.filter { $0.key.hasPrefix("\(asked["account"]!)|") && $0.value.revision > asked["after"] as! Int }.values.sorted { $0.revision < $1.revision }
-        let changes = news.map { ["kind": $0.kind, "id": $0.id, "stamp": $0.stamp, "data": $0.data, "device": $0.device] }
-        return String(decoding: try! JSONSerialization.data(withJSONObject: ["epoch": epoch, "cursor": news.last?.revision ?? asked["after"]!, "changes": changes]), as: UTF8.self)
+    func write(_ records: [String], to name: String) -> String {
+        writes += 1
+        let md5 = UUID().uuidString
+        files[name] = (md5, records)
+        return md5
     }
 }
 
 final class SyncDevice {
     let name: String
+    var folder: SyncFolder
     var settings: [SyncJournal.Setting: [String: [String: Double]]] = [:]
     private var db: OpaquePointer?
 
     init(_ name: String, account: String = "7") {
         self.name = name
+        folder = SyncFolder(account: account, device: name)
         sqlite3_open(":memory:", &db)
         sqlite3_exec(db, """
         CREATE TABLE viewings (id TEXT NOT NULL PRIMARY KEY, titleId TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, poster TEXT NOT NULL, acting TEXT NOT NULL, voice TEXT NOT NULL, season TEXT NOT NULL, episode TEXT NOT NULL, startedAt REAL, endedAt REAL NOT NULL, position REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL, source TEXT NOT NULL, isDeleted INTEGER NOT NULL) STRICT;
@@ -769,6 +765,7 @@ final class SyncDevice {
     }
 
     func signIn(_ account: String) {
+        folder = SyncFolder(account: account, device: name)
         for step in sql(AccountShelf.active).first.map({ AccountShelf.swap(from: $0, to: account) }) ?? AccountShelf.activate(account) { sql(step.sql, step.accounts) }
     }
 
@@ -787,21 +784,32 @@ final class SyncDevice {
 
     func look(_ now: Int64) { SyncJournal.look(settings: texts, now: now).forEach(run) }
 
-    /// As `HistorySync` does it.
-    func sync(_ server: SyncServer, _ now: Int64) {
-        look(now)
-        for _ in 0 ..< 50 {
-            let request = sql(SyncJournal.request)[0]
-            take(server.answer(request, from: name), of: request, now)
-            if sql(SyncJournal.waiting) == ["0"] { return }
+    /// As `HistorySync` does it. `meanwhile`: while the file is on its way to the Disk.
+    func sync(_ disk: SyncDisk, _ now: Int64, listed old: [String: String]? = nil, meanwhile: () -> Void = {}) {
+        let listed = old ?? disk.listed
+        for name in folder.unread(listed) {
+            take(disk.files[name]!.records, now)
+            folder.didRead(name, md5: listed[name]!, records: disk.files[name]!.records)
         }
-        expect(sql(SyncJournal.waiting), ["0"], "sync: all is sent")
+        look(now)
+        run(SyncJournal.met)
+        let needsAll = folder.needsAll(listed)
+        let unsent = sql(needsAll ? SyncJournal.all : SyncJournal.unsent)
+        guard !unsent.isEmpty else { return }
+        if needsAll {
+            folder.didWrite(folder.all, md5: disk.write(unsent, to: folder.all))
+            if listed[folder.new] != nil { folder.didWrite(folder.new, md5: disk.write([], to: folder.new)) }
+        } else {
+            folder.add(unsent)
+            folder.didWrite(folder.new, md5: disk.write(folder.records, to: folder.new))
+        }
+        meanwhile()
+        run(SyncJournal.sent(unsent))
     }
 
-    func take(_ answer: String, of request: String, _ now: Int64) {
+    func take(_ records: [String], _ now: Int64) {
         look(now)
-        run(SyncJournal.sent(request))
-        let news = SyncJournal.news(answer, device: name)
+        let news = SyncJournal.news(records)
         for record in sql(news.sql, news.values) {
             let one = try! JSONSerialization.jsonObject(with: Data(record.utf8)) as! [String: Any]
             let (kind, id) = (one["kind"] as! String, one["id"] as! String)
@@ -810,8 +818,6 @@ final class SyncDevice {
             if let setting { settings[setting, default: [:]][id] = one["data"] as? [String: Double] }
             run(SyncJournal.taken(record, kind: kind, settings: setting.map { texts[$0]! }))
         }
-        let object = try! JSONSerialization.jsonObject(with: Data(answer.utf8)) as! [String: Any]
-        SyncJournal.reached("\(object["cursor"]!)", epoch: object["epoch"] as! String).forEach(run)
     }
 
     var history: [String] {
@@ -819,27 +825,27 @@ final class SyncDevice {
     }
 }
 
-let (syncMac, syncTV, syncServer) = (SyncDevice("mac"), SyncDevice("tv"), SyncServer())
+let (syncMac, syncTV, syncDisk) = (SyncDevice("mac"), SyncDevice("tv"), SyncDisk())
 syncMac.watch("a", "10", at: 1_700_000_000.5, position: 600.25)
 syncMac.sql("INSERT INTO past_viewings VALUES ('p|1', '10', '', 'Имя', 'Name', '', 1, '1', '2', 'Серия', 1600000000.0, 0, 42.0, 'over')")
 syncMac.sql("INSERT INTO select_positions VALUES ('10', '56', '1', '1', NULL)")
 syncMac.settings[.edit] = ["10|1|1": ["madeAt": 1_700_000_100, "end": 1_690_000_000]]
-syncMac.sync(syncServer, 1_700_000_200_000)
-syncTV.sync(syncServer, 1_700_000_300_000)
+syncMac.sync(syncDisk, 1_700_000_200_000)
+syncTV.sync(syncDisk, 1_700_000_300_000)
 expect(syncTV.history, syncMac.history, "sync: a viewing gets to the other device")
 expect(syncTV.history.first, "a 10 Имя «10» 1700000000.5 600.25 1400.0 0 player 0 nullreal", "sync: as it was")
 expect(syncTV.sql("SELECT caption || minutes || standing FROM past_viewings") + syncTV.sql("SELECT acting || typeof(subtitles) FROM select_positions"), ["Серия42.0over", "56null"], "sync: what's from a file, and the voice-over")
 expect(syncTV.settings[.edit]?["10|1|1"], ["madeAt": 1_700_000_100, "end": 1_690_000_000], "sync: a date put right by hand")
 
 // Nothing new: nothing goes, in either direction.
-let syncRevision = syncServer.revision
-for device in [syncMac, syncTV, syncMac] { device.sync(syncServer, 1_700_000_400_000) }
-expect(syncServer.revision, syncRevision, "sync: what came isn't sent back")
+let syncWrites = syncDisk.writes
+for device in [syncMac, syncTV, syncMac] { device.sync(syncDisk, 1_700_000_400_000) }
+expect(syncDisk.writes, syncWrites, "sync: what came isn't sent back")
 
 // Gone on with on the TV, then again here.
 syncTV.watch("a", "10", at: 1_700_001_000, position: 900)
-syncTV.sync(syncServer, 1_700_001_000_000)
-syncMac.sync(syncServer, 1_700_001_001_000)
+syncTV.sync(syncDisk, 1_700_001_000_000)
+syncMac.sync(syncDisk, 1_700_001_001_000)
 expect(syncMac.sql("SELECT position FROM viewings"), ["900.0"], "sync: where it was left on the TV")
 
 // Both with no connection: the later one stands on both, whoever is heard first.
@@ -847,52 +853,48 @@ syncMac.watch("a", "10", at: 1_700_002_000, position: 1000)
 syncMac.look(1_700_002_000_000)
 syncTV.watch("a", "10", at: 1_700_003_000, position: 1100)
 syncTV.look(1_700_003_000_000)
-syncTV.sync(syncServer, 1_700_004_000_000)
-syncMac.sync(syncServer, 1_700_005_000_000)
-syncTV.sync(syncServer, 1_700_006_000_000)
+syncTV.sync(syncDisk, 1_700_004_000_000)
+syncMac.sync(syncDisk, 1_700_005_000_000)
+syncTV.sync(syncDisk, 1_700_006_000_000)
 expect([syncMac, syncTV].map { $0.sql("SELECT position FROM viewings") }, [["1100.0"], ["1100.0"]], "sync: the later one stands")
 
 // A clock that's behind: what's changed after the other's change was seen still comes after it.
 syncMac.watch("a", "10", at: 1_700_003_500, position: 1200)
-syncMac.sync(syncServer, 1_600_000_000_000)
-syncTV.sync(syncServer, 1_700_007_000_000)
+syncMac.sync(syncDisk, 1_600_000_000_000)
+syncTV.sync(syncDisk, 1_700_007_000_000)
 expect(syncTV.sql("SELECT position FROM viewings"), ["1200.0"], "sync: a clock that's behind")
 
-// Changed while the answer was on its way: it's neither lost nor taken for sent.
+// Changed while the file was on its way: it's neither lost nor taken for sent.
 syncTV.watch("b", "20", at: 1_700_008_000, position: 100)
-syncTV.look(1_700_008_000_000)
-let syncAsked = syncTV.sql(SyncJournal.request)[0]
-let syncAnswer = syncServer.answer(syncAsked, from: "tv")
-syncTV.watch("b", "20", at: 1_700_008_015, position: 115)
-syncTV.take(syncAnswer, of: syncAsked, 1_700_008_015_000)
-expect(syncTV.sql("SELECT position FROM viewings WHERE id = 'b'") + syncTV.sql(SyncJournal.waiting), ["115.0", "1"], "sync: changed while the answer was on its way")
-syncTV.sync(syncServer, 1_700_008_016_000)
-syncMac.sync(syncServer, 1_700_008_017_000)
+syncTV.sync(syncDisk, 1_700_008_000_000) { syncTV.watch("b", "20", at: 1_700_008_015, position: 115) }
+syncTV.look(1_700_008_015_000)
+expect(syncTV.sql("SELECT position FROM viewings WHERE id = 'b'") + syncTV.sql(SyncJournal.waiting), ["115.0", "1"], "sync: changed while the file was on its way")
+syncTV.sync(syncDisk, 1_700_008_016_000)
+syncMac.sync(syncDisk, 1_700_008_017_000)
 expect(syncMac.sql("SELECT position FROM viewings WHERE id = 'b'"), ["115.0"], "sync: and it gets there next time")
 
 // A tick taken off, and a date by hand taken back.
 syncMac.sql("UPDATE viewings SET isDeleted = 1 WHERE id = 'b'")
 syncMac.settings[.edit] = [:]
-syncMac.sync(syncServer, 1_700_009_000_000)
-syncTV.sync(syncServer, 1_700_009_001_000)
+syncMac.sync(syncDisk, 1_700_009_000_000)
+syncTV.sync(syncDisk, 1_700_009_001_000)
 expect(syncTV.sql("SELECT isDeleted FROM viewings WHERE id = 'b'"), ["1"], "sync: a mark taken off")
 expect(syncTV.settings[.edit], [:], "sync: a date taken back")
 
 // A lost database doesn't take the history of the others with it, and gets its own back.
 let syncNew = SyncDevice("mac")
-syncNew.sync(syncServer, 1_700_010_000_000)
-syncTV.sync(syncServer, 1_700_010_001_000)
+syncNew.sync(syncDisk, 1_700_010_000_000)
+syncTV.sync(syncDisk, 1_700_010_001_000)
 expect([syncNew.history, syncTV.history], [syncMac.history, syncMac.history], "sync: after a lost database")
 expect(syncTV.sql("SELECT COUNT(*) FROM viewings"), ["2"], "sync: nothing is lost with it")
 
-// The server's database made anew: the devices fill it again.
-let syncSecond = SyncServer()
-syncSecond.epoch = "e2"
+// The files gone from the Disk: the devices fill it again.
+let syncSecond = SyncDisk()
 for device in [syncMac, syncTV, syncMac] { device.sync(syncSecond, 1_700_011_000_000) }
-expect(syncSecond.records.count, syncServer.records.count, "sync: a new server has all of it")
 let syncThird = SyncDevice("ipad")
 syncThird.sync(syncSecond, 1_700_011_001_000)
-expect(syncThird.history, syncMac.history, "sync: and gives it to another device")
+expect(syncThird.history, syncMac.history, "sync: and give it to another device")
+expect(syncSecond.files.keys.sorted(), ["7-ipad-all", "7-mac-all", "7-tv-all"], "sync: each writes only its own")
 
 // Another account's history stays its own.
 syncMac.signIn("8")
@@ -901,16 +903,48 @@ syncMac.sync(syncSecond, 1_700_012_000_000)
 syncTV.sync(syncSecond, 1_700_012_001_000)
 expect(syncTV.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b"], "sync: accounts don't mix")
 syncMac.signIn("7")
-let syncBack = syncSecond.revision
+let syncBack = syncSecond.writes
 syncMac.sync(syncSecond, 1_700_012_002_000)
-expect(syncSecond.revision, syncBack, "sync: back in the account, nothing to send")
+expect(syncSecond.writes, syncBack, "sync: back in the account, nothing to send")
 
-// Thousands, in pages.
-let (syncFull, syncEmpty, syncBig) = (SyncDevice("full"), SyncDevice("empty"), SyncServer())
-for n in 0 ..< 1000 { syncFull.watch("v\(n)", "\(n % 40)", episode: "\(n)", at: 1_700_000_000 + Double(n), position: 1, finished: true) }
+// Changed on both at the same moment: the same one stands on both.
+syncMac.watch("a", "10", at: 1_700_013_000, position: 10)
+syncTV.watch("a", "10", at: 1_700_013_000, position: 20)
+for device in [syncMac, syncTV] { device.look(1_700_013_000_000) }
+for device in [syncMac, syncTV, syncMac, syncTV] { device.sync(syncSecond, 1_700_013_001_000) }
+expect([syncMac, syncTV].map { $0.sql("SELECT position FROM viewings WHERE id = 'a'") }, [["20.0"], ["20.0"]], "sync: at the same moment")
+
+// The Disk's list is late: it gives the device's own file as it was, and what was written since isn't lost.
+syncTV.watch("d", "40", at: 1_700_014_000, position: 1)
+syncTV.sync(syncSecond, 1_700_014_000_000)
+let syncOld = (syncSecond.listed, syncSecond.files)
+syncTV.watch("e", "40", episode: "2", at: 1_700_014_100, position: 1)
+syncTV.sync(syncSecond, 1_700_014_100_000)
+syncSecond.files = syncOld.1
+syncTV.watch("f", "40", episode: "3", at: 1_700_014_200, position: 1)
+syncTV.sync(syncSecond, 1_700_014_200_000, listed: syncOld.0)
+syncMac.sync(syncSecond, 1_700_014_300_000)
+expect(syncMac.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b", "d", "e", "f"], "sync: a list that's late")
+
+// Thousands; and what's changed goes into one file, until there's too much of it.
+let (syncFull, syncEmpty, syncBig) = (SyncDevice("full"), SyncDevice("empty"), SyncDisk())
+func syncWatch(_ numbers: Range<Int>, position: Double) {
+    for n in numbers { syncFull.watch("v\(n)", "\(n % 40)", episode: "\(n)", at: 1_700_000_000 + Double(n), position: position, finished: true) }
+}
+syncWatch(0 ..< 1000, position: 1)
 syncFull.sync(syncBig, 1_700_020_000_000)
 syncEmpty.sync(syncBig, 1_700_020_000_000)
 expect(syncEmpty.history == syncFull.history && syncEmpty.history.count == 1000, true, "sync: a thousand")
+syncWatch(0 ..< 200, position: 2)
+syncFull.sync(syncBig, 1_700_020_001_000)
+syncWatch(200 ..< 350, position: 2)
+syncFull.sync(syncBig, 1_700_020_002_000)
+expect(syncBig.files["7-full-new"]?.records.count, 350, "sync: what's changed gathers")
+syncWatch(350 ..< 351, position: 2)
+syncFull.sync(syncBig, 1_700_020_003_000)
+expect([syncBig.files["7-full-all"]?.records.count, syncBig.files["7-full-new"]?.records.count], [1000, 0], "sync: then all is written anew")
+syncEmpty.sync(syncBig, 1_700_020_004_000)
+expect(syncEmpty.history == syncFull.history, true, "sync: and gets there")
 
 // What another version may send and this one doesn't know would keep the history from opening.
 let syncStrange = #"{"kind":"viewing","id":"z","stamp":5,"device":"x","data":{"titleId":"1","path":"","name":"","poster":"","acting":"","voice":"","season":"","episode":"","endedAt":1,"position":1,"duration":1,"finished":0,"source":"hologram","isDeleted":0}}"#
@@ -918,9 +952,22 @@ expect(SyncJournal.take(syncStrange, kind: "viewing").map { syncTV.sql($0.sql, $
 expect(syncTV.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b"], "sync: isn't taken")
 expect(SyncJournal.take(syncStrange, kind: "hologram") == nil, true, "sync: nor a kind")
 
-// The server's address as it's typed.
-expect(["kz.pages.dev", " HTTPS://kz.pages.dev/v1?x ", "http://kz.pages.dev", "kz", "", "kz pages.dev"].map { SyncJournal.server($0)?.absoluteString },
-       ["https://kz.pages.dev", "https://kz.pages.dev", nil, nil, nil, nil], "sync: the server's address")
+// The files on the Disk. The sample was made by other means: the Mac's app has to open and write the same.
+let syncKey = SyncKey("oi23-4567 89ab-cdef")!
+expect(syncKey.shown, "0123-4567-89AB-CDEF", "sync file: the code as it's typed")
+expect(["0123-4567-89AB-CDE", "0123-4567-89AB-CDEFG", "0123-4567-89AB-CDEU", ""].map { SyncKey($0) == nil }, [true, true, true, true], "sync file: not a code")
+expect([SyncKey(SyncKey.new().shown) != nil, SyncKey.new() != SyncKey.new()], [true, true], "sync file: a new code")
+let syncName = "8cf321474cdc9a43-tv-new"
+expect(syncKey.name(of: "7") + "-tv-new", syncName, "sync file: the account's name")
+let syncSample = Data(base64Encoded: "AAECAwQFBgcICQoLr+WFdfNGz9gqL+OjiY69BUpGw0NkKgFOXhByqBhVMJ7npr1esAOtLc/Fhotiyp827l24gA4SZ3u4RycMMVj8yP9CNk6WUoe6z/i/5XcNKZZR3Aajnv0CTNnQCrVxq8mIrXgUWdZ93hXpgUS6/jRAnum6ClJz91+POB0=")!
+let syncLine = #"{"kind":"forgotten","id":"10","stamp":5,"data":{"at":1.5}}"#
+let syncOpened = try? SyncFile(syncSample, file: syncName, key: syncKey)
+expect([syncOpened?.device, syncOpened?.name, syncOpened?.records.first], ["tv", "Гостиная", syncLine], "sync file: the sample")
+let syncSealed = try! SyncFile(device: "tv", name: "Гостиная", records: [syncLine, syncLine]).sealed(file: syncName, key: syncKey)
+expect((try? SyncFile(syncSealed, file: syncName, key: syncKey))?.records, [syncLine, syncLine], "sync file: there and back")
+expect((try? SyncFile(syncSealed, file: syncName, key: .new())) == nil, true, "sync file: another key")
+expect((try? SyncFile(syncSealed, file: "other", key: syncKey)) == nil, true, "sync file: another name")
+expect((try? SyncFile(syncSealed.dropLast(), file: syncName, key: syncKey)) == nil, true, "sync file: damaged")
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
