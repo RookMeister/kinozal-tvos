@@ -39,6 +39,8 @@ struct HomeView: View {
                     } else if store.paginationState.error != nil {
                         Button("Загрузить ещё") { store.send(.loadMore(reset: true)) }
                             .frame(maxWidth: .infinity)
+                            // The whole width takes the focus coming down from any poster.
+                            .focusSection()
                     }
                 }
                 .background(alignment: .top) {
