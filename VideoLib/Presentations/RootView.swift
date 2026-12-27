@@ -11,6 +11,7 @@ struct RootView: View {
 
     @FetchAll(Viewing.all) private var viewings: [Viewing]
     @Default(.placesForgottenAt) private var placesForgottenAt
+    @Default(.watchingOverrides) private var watchingOverrides
     /// What was last played of each title, read from the journal as it changes.
     @State private var history = KPWatchHistory()
 
@@ -59,6 +60,7 @@ struct RootView: View {
                 store.send(.journalChanged)
             }
             .onChange(of: placesForgottenAt) { readHistory() }
+            .onChange(of: watchingOverrides) { store.send(.watchingLater(.overridesChanged(watchingOverrides))) }
             .onChange(of: shelf, initial: true) {
                 if let shelf, TopShelfList.write(shelf) { TVTopShelfContentProvider.topShelfContentDidChange() }
             }

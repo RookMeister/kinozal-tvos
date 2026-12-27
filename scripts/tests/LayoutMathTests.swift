@@ -882,6 +882,18 @@ syncTV.sync(syncDisk, 1_700_009_001_000)
 expect(syncTV.sql("SELECT isDeleted FROM viewings WHERE id = 'b'"), ["1"], "sync: a mark taken off")
 expect(syncTV.settings[.edit], [:], "sync: a date taken back")
 
+// Awaited titles and the lists by hand: there, and taken back on either side.
+syncMac.settings[.reminder] = ["40": ["released": 1]]
+syncMac.settings[.moved] = ["41": ["at": 1_700_009_100]]
+syncMac.sync(syncDisk, 1_700_009_100_000)
+syncTV.sync(syncDisk, 1_700_009_101_000)
+expect([syncTV.settings[.reminder], syncTV.settings[.moved]], [["40": ["released": 1]], ["41": ["at": 1_700_009_100]]], "sync: an awaited title and a list by hand")
+syncTV.settings[.reminder] = [:]
+syncTV.settings[.moved] = [:]
+syncTV.sync(syncDisk, 1_700_009_200_000)
+syncMac.sync(syncDisk, 1_700_009_201_000)
+expect([syncMac.settings[.reminder], syncMac.settings[.moved]], [[:], [:]], "sync: both taken back")
+
 // A lost database doesn't take the history of the others with it, and gets its own back.
 let syncNew = SyncDevice("mac")
 syncNew.sync(syncDisk, 1_700_010_000_000)

@@ -14,6 +14,14 @@ struct ReleaseReminder: Codable, Hashable, Identifiable, Defaults.Serializable {
     var id: String { movie.movieId }
     var day: Date? { releaseDate.flatMap { ReleaseDay.parse($0) } }
 
+    /// From another device.
+    init(movie: MovieSimple, releaseDate: String?, availableSince: Date?, checkedAt: Date) {
+        self.movie = movie
+        self.releaseDate = releaseDate
+        self.availableSince = availableSince
+        self.checkedAt = checkedAt
+    }
+
     init(_ details: MovieDetailed, movieId: String, now: Date) {
         movie = MovieSimple(movieId: movieId, name: details.nameRussian, poster: details.poster.isEmpty ? details.hposter : details.poster)
         releaseDate = details.releaseDate

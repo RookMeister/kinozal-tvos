@@ -104,6 +104,8 @@ struct WatchingLaterFeature {
         /// «Перенести в…»: by hand into a list; nil: sorted on its own again.
         case moveTo(MovieWatchLater, WatchingSegment?)
         case historyChanged(KPWatchHistory)
+        /// Put in a list by hand on another device.
+        case overridesChanged([String: WatchingOverride])
         case watchedHereLoaded(LocalWatched)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
@@ -208,6 +210,7 @@ struct WatchingLaterFeature {
 
             case let .moveTo(movie, segment):
                 guard let id = movie.watchLaterId.id else { return .none }
+                state.overrides = Defaults[.watchingOverrides]
                 if let segment {
                     state.overrides[id] = WatchingOverride(segment: segment, date: now)
                 } else {
@@ -229,6 +232,13 @@ struct WatchingLaterFeature {
                     let watched = (try? await database.read { db in try LocalWatched.read(db) }) ?? LocalWatched()
                     await send(.watchedHereLoaded(watched))
                 }
+
+            case let .overridesChanged(overrides):
+                guard overrides != state.overrides else { return .none }
+                state.overrides = overrides
+                classify(&state)
+
+                return .none
 
             case let .watchedHereLoaded(watched):
                 guard watched != state.watchedHere else { return .none }

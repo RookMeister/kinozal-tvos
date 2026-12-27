@@ -39,7 +39,17 @@ enum SyncJournal {
         case removed
         /// `untickedFilms`
         case unticked
+        /// `releaseReminders`: the titles awaited
+        case reminder
+        /// `watchingOverrides`: the list a title was put in by hand
+        case moved
+
+        /// Taken back by the user, it's taken back everywhere; the others go by their times.
+        fileprivate var isTakenBack: Bool { [.edit, .reminder, .moved].contains(self) }
     }
+
+    /// The kinds a record without content is told of: taken back.
+    private static let takenBack = Setting.allCases.filter(\.isTakenBack).map { "'\($0.rawValue)'" }.joined(separator: ", ")
 
     private struct Table {
         let kind: String
@@ -107,10 +117,9 @@ enum SyncJournal {
                 WHERE s.content IS NOT t.value
                 ON CONFLICT (account, kind, id) DO UPDATE SET stamp = excluded.stamp, content = excluded.content, waiting = 1
                 """, values: ["\(now)", values]),
-                // Only what's put right by hand is ever taken back; the others go by their times.
-                setting == .edit ? Step(sql: """
+                setting.isTakenBack ? Step(sql: """
                 UPDATE sync_records SET content = NULL, stamp = MAX(CAST(? AS INTEGER), stamp + 1), waiting = 1
-                WHERE account = \(active) AND kind = 'edit' AND content IS NOT NULL AND id NOT IN (SELECT key FROM json_each(?))
+                WHERE account = \(active) AND kind = '\(setting.rawValue)' AND content IS NOT NULL AND id NOT IN (SELECT key FROM json_each(?))
                 """, values: ["\(now)", values]) : nil,
             ].compactMap { $0 }
         }
@@ -123,7 +132,7 @@ enum SyncJournal {
 
     /// Every record as a line of JSON, the oldest first; those `waiting`: what the other devices don't have yet. One this
     /// version couldn't take has nothing here to give.
-    static let all = "SELECT \(record) FROM sync_records WHERE account = \(active) AND (content IS NOT NULL OR kind = 'edit') ORDER BY stamp, kind, id"
+    static let all = "SELECT \(record) FROM sync_records WHERE account = \(active) AND (content IS NOT NULL OR kind IN (\(takenBack))) ORDER BY stamp, kind, id"
     static let unsent = "SELECT \(record) FROM sync_records WHERE account = \(active) AND waiting ORDER BY stamp, kind, id"
 
     private static let record = "json_object('kind', kind, 'id', id, 'stamp', stamp, 'data', json(content))"

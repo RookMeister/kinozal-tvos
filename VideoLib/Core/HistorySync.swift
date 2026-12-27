@@ -45,7 +45,7 @@ actor HistorySync {
             let tables = ["viewings", "past_viewings", "select_positions"].map { Table($0) as any DatabaseRegionConvertible }
             let watching = DatabaseRegionObservation(tracking: tables).start(in: database, onError: { _ in }, onChange: { _ in continuation.yield() })
             let settings = Task {
-                for await _ in Defaults.updates([.historyEdits, .placesForgottenAt, .removedTitles, .untickedFilms], initial: false) { continuation.yield() }
+                for await _ in Defaults.updates([.historyEdits, .placesForgottenAt, .removedTitles, .untickedFilms, .releaseReminders, .watchingOverrides], initial: false) { continuation.yield() }
             }
             continuation.onTermination = { _ in
                 watching.cancel()
@@ -300,6 +300,19 @@ private extension SyncJournal.Setting {
 
     private struct Record<Value: Decodable>: Decodable { let data: Value? }
 
+    /// An awaited title. When its page was last looked at stays with each device.
+    private struct Awaited: Codable {
+        let path: String
+        let name: String
+        let poster: String
+        let released: String
+    }
+
+    private struct Moved: Codable {
+        let segment: WatchingSegment
+        let at: Double
+    }
+
     /// All of them as they are now. nil, if they can't be written out: none is then taken for deleted.
     var text: String? {
         switch self {
@@ -307,6 +320,11 @@ private extension SyncJournal.Setting {
         case .forgotten: Self.text(Defaults[.placesForgottenAt].mapValues(Moment.init))
         case .removed: Self.text(Defaults[.removedTitles].mapValues(Moment.init))
         case .unticked: Self.text(Defaults[.untickedFilms].mapValues(Moment.init))
+        case .reminder:
+            Self.text(Dictionary(Defaults[.releaseReminders].compactMap { reminder in
+                reminder.id.id.map { ($0, Awaited(path: reminder.id, name: reminder.movie.name ?? "", poster: reminder.movie.poster ?? "", released: reminder.releaseDate ?? "")) }
+            }) { first, _ in first })
+        case .moved: Self.text(Defaults[.watchingOverrides].mapValues { Moved(segment: $0.segment, at: $0.date.timeIntervalSince1970) })
         }
     }
 
@@ -321,9 +339,28 @@ private extension SyncJournal.Setting {
             Defaults[.historyEdits][id] = try JSONDecoder().decode(Record<HistoryEdit>.self, from: record).data
             return
         }
+        if self == .reminder {
+            let awaited = try JSONDecoder().decode(Record<Awaited>.self, from: record).data
+            let known = Defaults[.releaseReminders].first { $0.id.id == id }
+            Defaults[.releaseReminders].removeAll { $0.id.id == id }
+            if let awaited {
+                Defaults[.releaseReminders].append(ReleaseReminder(
+                    movie: MovieSimple(movieId: awaited.path, name: awaited.name, poster: awaited.poster),
+                    releaseDate: awaited.released.isEmpty ? nil : awaited.released,
+                    availableSince: known?.availableSince,
+                    checkedAt: known?.checkedAt ?? .now
+                ))
+            }
+            return
+        }
+        if self == .moved {
+            let moved = try JSONDecoder().decode(Record<Moved>.self, from: record).data
+            Defaults[.watchingOverrides][id] = moved.map { WatchingOverride(segment: $0.segment, date: Date(timeIntervalSince1970: $0.at)) }
+            return
+        }
         guard let at = try JSONDecoder().decode(Record<Moment>.self, from: record).data?.at else { return }
         switch self {
-        case .edit: break
+        case .edit, .reminder, .moved: break
         case .forgotten: Defaults[.placesForgottenAt][id] = max(at, Defaults[.placesForgottenAt][id] ?? 0)
         case .removed:
             // On the site's list here: it's back on the lists since, or will leave them with it.
