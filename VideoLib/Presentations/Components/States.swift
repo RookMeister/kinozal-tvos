@@ -22,6 +22,33 @@ struct LoadedView<Value: Equatable, Content: View>: View {
     }
 }
 
+/// A message with what can be done about it, in the middle of whatever room the page gives.
+struct CenteredMessage<Actions: View>: View {
+    let title: String
+    let symbol: String
+    var text: String?
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        VStack(spacing: 30) {
+            Image(systemName: symbol)
+                .font(.system(size: 90))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(verbatim: title)
+                .font(.title2.bold())
+            if let text {
+                Text(verbatim: text)
+                    .foregroundStyle(.secondary)
+            }
+            actions
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 1000)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 struct ErrorView: View {
     let message: String
     /// The site wants a signed-in account: the button opens the sign-in instead of trying again.
@@ -37,13 +64,10 @@ struct ErrorView: View {
     private var asksToSignIn: Bool { signIn && !isLoggedIn && siteBan == nil }
 
     var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text(verbatim: siteBan?.text ?? message)
-            } icon: {
-                Image(systemName: asksToSignIn ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark")
-            }
-        } actions: {
+        CenteredMessage(
+            title: siteBan?.text ?? message,
+            symbol: asksToSignIn ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark"
+        ) {
             if asksToSignIn {
                 Button("Войти") { appRouter.present(.signIn) }
             } else {
@@ -67,14 +91,7 @@ struct EmptyMessage: View {
     let symbol: String
 
     var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text(verbatim: text)
-            } icon: {
-                Image(systemName: symbol)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        CenteredMessage(title: text, symbol: symbol) {}
         .focusable()
     }
 }
@@ -101,15 +118,7 @@ struct PremiumGateView: View {
     }
 
     var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text(verbatim: title)
-            } icon: {
-                Image(systemName: "crown.fill")
-            }
-        } description: {
-            Text(verbatim: message)
-        } actions: {
+        CenteredMessage(title: title, symbol: "crown.fill", text: message) {
             Button(isChecking ? "Проверяем…" : "Проверить снова", action: check)
                 .disabled(isChecking)
             Button("Выйти из аккаунта") { appRouter.present(.signOut) }
