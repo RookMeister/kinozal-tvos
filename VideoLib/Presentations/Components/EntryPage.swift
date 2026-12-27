@@ -68,5 +68,7 @@ struct EntryProblem: View {
         }
         .font(.callout)
         .foregroundStyle(.red)
+        // All of it: it says what to do.
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
