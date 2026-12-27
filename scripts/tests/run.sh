@@ -25,6 +25,7 @@ CORE=(
   OneViewing.swift
   LibraryRule.swift
   LocalWatched.swift
+  LastEpisode.swift
   SubtitleCues.swift
   AccountShelf.swift
   SyncJournal.swift
