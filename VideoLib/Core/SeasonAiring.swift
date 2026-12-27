@@ -25,11 +25,13 @@ struct SeasonAiring: Codable, Hashable, Sendable {
     /// Days «Скоро выйдет» waits for an aired episode the site doesn't have yet.
     private static let lateDays = 7
 
-    /// Whether the site is to be asked again: another season, or nothing in it is still to come (once a day).
+    /// Whether the site is to be asked again: another season, nothing in it still to come (once a day), or read a week ago:
+    /// the days ahead are moved now and then.
     func isOutdated(season: Int, now: Date, calendar: Calendar = .current) -> Bool {
         if season != self.season { return true }
         let today = calendar.startOfDay(for: now)
-        return !episodes.contains { $0.day >= today } && readAt.map { now.timeIntervalSince($0) >= 86400 } ?? true
+        let days: Double = episodes.contains { $0.day >= today } ? 7 : 1
+        return readAt.map { now.timeIntervalSince($0) >= days * 86400 } ?? true
     }
 
     /// Whether the season goes on after the episode you're on.

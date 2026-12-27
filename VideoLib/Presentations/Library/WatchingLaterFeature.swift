@@ -160,7 +160,8 @@ struct WatchingLaterFeature {
 
                 return .none
 
-            case let .seasonChecked(id, airing):
+            case .seasonChecked(let id, var airing):
+                airing.readAt = now
                 Defaults[.seasonsAiring][id] = airing
                 classify(&state)
 
@@ -358,7 +359,7 @@ struct WatchingLaterFeature {
     }
 
     /// Reads the schedules of the series being watched, one page at a time: only those still coming out and played in
-    /// the last two months, and once a season while there are episodes ahead in it.
+    /// the last two months (see `SeasonAiring.isOutdated`).
     private func checkSeasons(_ movies: [MovieWatchLater]) -> Effect<Action> {
         let now = self.now
         let known = Defaults[.seasonsAiring]
@@ -376,8 +377,7 @@ struct WatchingLaterFeature {
             for (index, title) in due.enumerated() {
                 if index > 0 { try await BrowsePace.next() }
                 guard let details = try? await getMovieDetailsUseCase(movieId: title.movieId) else { continue }
-                var airing = EpisodeSchedule(details.schedule).airing(season: title.season)
-                airing.readAt = now
+                let airing = EpisodeSchedule(details.schedule).airing(season: title.season)
 
                 await send(.seasonChecked(title.id, airing), animation: .easeInOut)
             }
