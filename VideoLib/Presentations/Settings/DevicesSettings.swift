@@ -5,10 +5,9 @@ import SwiftUI
 /// One history on all the user's devices: how the exchange through their Yandex Disk goes.
 struct DevicesSettings: View {
     let connect: () -> Void
+    let enterCode: () -> Void
 
     @Default(.isLoggedIn) private var isLoggedIn
-
-    @State private var code: String?
 
     private let sync = SyncState.shared
 
@@ -28,16 +27,9 @@ struct DevicesSettings: View {
                     }
                     .disabled(!isLoggedIn)
                 }
-                Button {
-                    Task { code = code == nil ? await HistorySync.shared.code : nil }
-                } label: {
-                    LabeledContent("Код истории", value: code ?? "Показать")
-                }
+                if !sync.isWithMac, !sync.isSignedOut { Button("Ввести код с Mac", action: enterCode) }
                 Button("Отключить синхронизацию", role: .destructive) {
-                    Task {
-                        await HistorySync.shared.disconnect()
-                        code = nil
-                    }
+                    Task { await HistorySync.shared.disconnect() }
                 }
             }
         } header: {
@@ -56,14 +48,17 @@ struct DevicesSettings: View {
     private var footer: String {
         if YandexDisk.client == nil { return "Эта сборка не умеет подключаться к Яндекс Диску." }
         if !sync.isConnected { return "История и места остановки будут одинаковыми на Mac и Apple TV. Они хранятся на вашем Яндекс Диске в зашифрованном виде." }
-        if code != nil { return "Введите этот код на другом устройстве, когда будете подключать его к тому же Яндекс Диску. Без кода историю не открыть." }
         if !isLoggedIn { return "Войдите на сайт: у каждого аккаунта своя история, и без входа она не передаётся." }
-        return sync.trouble ?? "При отключении история останется на этой приставке и на Диске."
+        if let trouble = sync.trouble { return trouble }
+        if !sync.isWithMac { return "История этой приставки сохраняется на Диске, но с Mac ещё не соединена. Код показывает КиноЗал на Mac: «Настройки» › «Устройства»." }
+        return "При отключении история останется на этой приставке и на Диске."
     }
 }
 
 /// Signing in to the user's Yandex Disk with the phone; then the history's code, if another device has made one.
 struct SyncDiskView: View {
+    /// Signed in already: only the history's code is asked for.
+    let isCodeOnly: Bool
     let connected: () -> Void
 
     @State private var signIn = YandexDisk.SignIn()
@@ -76,7 +71,7 @@ struct SyncDiskView: View {
     @State private var failure: String?
 
     var body: some View {
-        if !needsKey {
+        if !needsKey, !isCodeOnly {
             EntryPage(
                 title: "Яндекс Диск", symbol: "arrow.triangle.2.circlepath",
                 text: "Наведите камеру телефона на код, войдите в Яндекс и разрешите доступ. Яндекс покажет код подтверждения: введите его здесь в течение десяти минут."
@@ -90,7 +85,7 @@ struct SyncDiskView: View {
         } else {
             EntryPage(
                 title: "Код истории", symbol: "lock",
-                text: "На этом Диске уже есть история с другого устройства. Её код показан там в настройках синхронизации."
+                text: "Его показывает КиноЗал на Mac: «Настройки» › «Устройства». Mac должен быть подключён к тому же Яндекс Диску."
             ) {
                 field("Код истории", text: $key, capitals: .characters)
                 EntryButton(title: "Продолжить", isWorking: isWorking, action: connect)
@@ -110,15 +105,15 @@ struct SyncDiskView: View {
     }
 
     private func connect() {
-        guard !isWorking, !(needsKey ? key : code).trim().isEmpty else { return }
+        guard !isWorking, !(needsKey || isCodeOnly ? key : code).trim().isEmpty else { return }
         isWorking = true
         failure = nil
         Task {
             defer { isWorking = false }
             do {
-                if disk == nil { disk = try await signIn?.finish(code) }
+                if disk == nil { disk = isCodeOnly ? SyncAccess.saved.map { YandexDisk(token: $0.token) } : try await signIn?.finish(code) }
                 guard let disk else { return }
-                try await HistorySync.shared.connect(disk, code: needsKey ? key : nil)
+                try await HistorySync.shared.connect(disk, code: needsKey || isCodeOnly ? key : nil)
                 connected()
             } catch YandexDisk.Failure.needsKey {
                 needsKey = true

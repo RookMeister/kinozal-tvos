@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// What locks the history on the user's Yandex Disk: sixteen characters made on the first device and typed on the others.
+/// What locks the history on the user's Yandex Disk: sixteen characters made on the Mac and typed here.
 /// They never go to the Disk.
 struct SyncKey: Equatable, Sendable {
     /// No I, L, O or U: they're read as something else.

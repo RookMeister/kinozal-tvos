@@ -11,7 +11,7 @@ struct YandexDisk: Sendable {
         /// The sign-in has run out (it's for a year) or was taken back.
         case signedOut
         case badCode
-        /// There's a history on the Disk already: the code from the device that made it is needed.
+        /// The history's code, which the Mac shows, isn't known here yet.
         case needsKey
         case badKey
         case newer
@@ -24,8 +24,8 @@ struct YandexDisk: Sendable {
             case .unreachable: "Яндекс Диск не отвечает. Проверьте интернет"
             case .signedOut: "Вход в Яндекс закончился. Войдите ещё раз"
             case .badCode: "Код не подошёл: он действует десять минут и только один раз"
-            case .needsKey: "На Диске уже есть история. Введите код истории с другого устройства"
-            case .badKey: "Код истории не подходит к тому, что лежит на Диске"
+            case .needsKey: "Введите код истории, который показывает КиноЗал на Mac"
+            case .badKey: "Код истории не подходит. Проверьте его и то, что Mac подключён к тому же Яндекс Диску"
             case .newer: "Историю записала более новая версия КиноЗала. Обновите приложение"
             case .full: "На Яндекс Диске закончилось место"
             case .busy: "Яндекс Диск просит подождать. Повторим позже"
@@ -124,6 +124,12 @@ struct YandexDisk: Sendable {
         return Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    func delete(_ name: String) async throws {
+        let query = [URLQueryItem(name: "path", value: "app:/\(name)"), URLQueryItem(name: "permanently", value: "true")]
+        let (_, status) = try await Self.load(request("", query, method: "DELETE"))
+        guard status == 204 || status == 202 else { throw Self.failure(status) }
+    }
+
     private struct Link: Decodable {
         let href: String
 
@@ -134,11 +140,16 @@ struct YandexDisk: Sendable {
     }
 
     private func ask<Answer: Decodable>(_ path: String, _ query: [URLQueryItem]) async throws -> Answer {
-        var request = URLRequest(url: URL(string: "https://cloud-api.yandex.net/v1/disk/resources\(path)")!.appending(queryItems: query))
-        request.setValue("OAuth \(token)", forHTTPHeaderField: "Authorization")
-        let (data, status) = try await Self.load(request)
+        let (data, status) = try await Self.load(request(path, query))
         guard status == 200 else { throw Self.failure(status) }
         do { return try JSONDecoder().decode(Answer.self, from: data) } catch { throw Failure.strange(status) }
+    }
+
+    private func request(_ path: String, _ query: [URLQueryItem], method: String = "GET") -> URLRequest {
+        var request = URLRequest(url: URL(string: "https://cloud-api.yandex.net/v1/disk/resources\(path)")!.appending(queryItems: query))
+        request.httpMethod = method
+        request.setValue("OAuth \(token)", forHTTPHeaderField: "Authorization")
+        return request
     }
 
     private static func failure(_ status: Int) -> Failure {
@@ -168,6 +179,8 @@ struct SyncAccess: Codable, Sendable {
     let token: String
     let device: String
     let code: String
+    /// nil: from before the code was always the Mac's, made here.
+    let isFromMac: Bool?
 
     // In the keychain, not a file: an Apple TV lets an app write only to its caches, and empties those when it needs the
     // room. The history itself then comes back from the Disk.

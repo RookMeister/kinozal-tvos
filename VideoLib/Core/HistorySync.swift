@@ -12,6 +12,8 @@ final class SyncState {
     static let shared = SyncState()
 
     fileprivate(set) var isConnected = SyncAccess.saved != nil
+    /// The code is the Mac's, not one made here: without it the two don't see each other's history.
+    fileprivate(set) var isWithMac = SyncAccess.saved?.isFromMac == true
     /// The sign-in at Yandex has run out.
     fileprivate(set) var isSignedOut = false
     fileprivate(set) var isRunning = false
@@ -29,6 +31,8 @@ actor HistorySync {
 
     private var access = SyncAccess.saved
     private var folder: SyncFolder?
+    /// This device's files under its former code, to be deleted once all is written under the new one.
+    private var leftovers: [String] = []
     private var running: Task<Void, Never>?
     private var again = false
     private var isSignedOut = false
@@ -152,10 +156,14 @@ actor HistorySync {
             guard try SiteAccount.active(db) == account else { return }
             try Self.run(SyncJournal.sent(unsent), db)
         }
+        if needsAll, !leftovers.isEmpty {
+            for name in leftovers where listed[name] != nil { try? await disk.delete(name) }
+            leftovers = []
+        }
     }
 
     /// Neither disconnected nor connected to another one meanwhile.
-    private func isCurrent(_ access: SyncAccess) -> Bool { self.access?.token == access.token }
+    private func isCurrent(_ access: SyncAccess) -> Bool { self.access?.token == access.token && self.access?.code == access.code }
 
     private static func open(_ name: String, on disk: YandexDisk, _ key: SyncKey) async throws -> SyncFile {
         do {
@@ -224,39 +232,29 @@ actor HistorySync {
 
     // MARK: Connecting
 
-    /// `code`: the history's, from another device. Without it the first device makes one; if there's a history on the Disk
-    /// already, `needsKey` is thrown.
+    /// `code`: the history's, as the Mac shows it. nil: signed in to Yandex again, it's known already.
     func connect(_ disk: YandexDisk, code: String?) async throws {
         let saved = SyncAccess.saved
-        let file = try await disk.files().keys.filter(SyncFolder.isHistory).min()
-        let key: SyncKey
-        if let code {
-            guard let typed = SyncKey(code) else { throw YandexDisk.Failure.badKey }
-            key = typed
-        } else if let known = saved.flatMap({ SyncKey($0.code) }) {
-            key = known
-        } else if file == nil {
-            key = .new()
-        } else {
-            throw YandexDisk.Failure.needsKey
-        }
-        if let file {
-            do {
-                _ = try await Self.open(file, on: disk, key)
-            } catch YandexDisk.Failure.badKey where code == nil {
-                throw YandexDisk.Failure.needsKey
-            }
-        }
+        guard let code = code ?? saved?.code else { throw YandexDisk.Failure.needsKey }
+        guard let key = SyncKey(code) else { throw YandexDisk.Failure.badKey }
+        let isNew = key.code != saved?.code
+        if isNew { try await check(key, on: disk) }
 
         let device = saved?.device ?? UUID().uuidString.lowercased().replacing("-", with: "")
-        let new = SyncAccess(token: disk.token, device: device, code: key.code)
+        let new = SyncAccess(token: disk.token, device: device, code: key.code, isFromMac: isNew ? true : saved?.isFromMac)
         try await database.write { db in for step in SyncJournal.forget { try Self.run(step, db) } }
         guard new.save() else { throw CocoaError(.fileWriteUnknown) }
+        // Under another code everything here is written anew; what was written under the former one is of no use then.
+        if isNew, let former = saved.flatMap({ SyncKey($0.code) }), let account = Defaults[.historyAccount] {
+            let folder = SyncFolder(account: former.name(of: account), device: device)
+            leftovers = [folder.all, folder.new]
+        }
         access = new
         folder = nil
         isSignedOut = false
         await MainActor.run {
             SyncState.shared.isConnected = true
+            SyncState.shared.isWithMac = new.isFromMac == true
             SyncState.shared.isSignedOut = false
             SyncState.shared.trouble = nil
         }
@@ -264,22 +262,36 @@ actor HistorySync {
         Task { await sync() }
     }
 
+    /// Whether anything on the Disk opens with the code: the Mac writes there as soon as it's connected.
+    private func check(_ key: SyncKey, on disk: YandexDisk) async throws {
+        let history = try await disk.files().keys.filter(SyncFolder.isHistory).sorted()
+        // Those under this code first: the others may be under another one.
+        let account = Defaults[.historyAccount].map { key.name(of: $0) } ?? ""
+        let files = history.filter { $0.hasPrefix(account) } + history.filter { !$0.hasPrefix(account) }
+        for file in files {
+            do {
+                _ = try await Self.open(file, on: disk, key)
+                return
+            } catch YandexDisk.Failure.badKey {}
+        }
+        throw YandexDisk.Failure.badKey
+    }
+
     /// The history stays here, and on the Disk for the others.
     func disconnect() async {
         access = nil
         folder = nil
+        leftovers = []
         isSignedOut = false
         SyncAccess.forget()
         await MainActor.run {
             SyncState.shared.isConnected = false
+            SyncState.shared.isWithMac = false
             SyncState.shared.isSignedOut = false
             SyncState.shared.lastAt = nil
             SyncState.shared.trouble = nil
         }
     }
-
-    /// The history's code, for another device.
-    var code: String? { access.flatMap { SyncKey($0.code)?.shown } }
 }
 
 /// The parts of the history that are kept in the settings.
