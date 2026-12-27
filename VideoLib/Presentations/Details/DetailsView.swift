@@ -7,6 +7,8 @@ import SwiftUI
 struct DetailsView: View {
     @Bindable var store: StoreOf<DetailsFeature>
     @State private var isBelowFold = false
+    /// Not a button of the header is left on the screen: only then the title stands over the page.
+    @State private var isHeaderGone = false
     /// The poster it was opened from: kept for the whole visit, as another address would leave the page black while it loads.
     @State private var colors: String?
 
@@ -45,7 +47,7 @@ struct DetailsView: View {
             }
         }
         .overlay(alignment: .top) {
-            if isBelowFold, let details = store.details.data { DetailsTitleBar(title: details.nameRussian).transition(.opacity) }
+            if isHeaderGone, let details = store.details.data { DetailsTitleBar(title: details.nameRussian).transition(.opacity) }
         }
         .onAppear {
             if colors == nil { colors = CoverCache.shared[store.id.id] ?? store.poster }
@@ -81,6 +83,9 @@ struct DetailsView: View {
             DetailsActions(store: store, details: details)
                 .padding(.top, 12)
         }
+        .onScrollVisibilityChange(threshold: 0.05) { isVisible in
+            withAnimation(.easeInOut(duration: 0.3)) { isHeaderGone = !isVisible }
+        }
     }
 }
 
@@ -94,9 +99,12 @@ private struct DetailsTitleBar: View {
             .lineLimit(1)
             .padding(.bottom, 50)
             .frame(maxWidth: .infinity)
-            // What scrolls under it fades.
+            // What scrolls under it blurs and fades.
             .background {
-                LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
+                Rectangle()
+                    .fill(.regularMaterial)
+                    .overlay(.black.opacity(0.45))
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.65), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     .ignoresSafeArea()
             }
             .allowsHitTesting(false)
