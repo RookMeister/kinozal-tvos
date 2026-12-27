@@ -64,12 +64,24 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 // Bought on the phone meanwhile, maybe.
-                case .active: if isPremiumGateShown { store.send(.checkPremium) }
+                case .active:
+                    if isPremiumGateShown { store.send(.checkPremium) }
+                    Task { await HistorySync.shared.sync() }
                 // The system may end the app any moment now.
-                case .background: Task { await ViewingLog.recordPlaying() }
+                case .background: leave()
                 default: break
                 }
             }
+    }
+
+    /// Where the player is goes to the journal and on to the other devices, while the system still gives the time.
+    private func leave() {
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task {
+            await ViewingLog.recordPlaying()
+            await HistorySync.shared.sync()
+            UIApplication.shared.endBackgroundTask(time)
+        }
     }
 
     private var isHistoryTrouble: Binding<Bool> {

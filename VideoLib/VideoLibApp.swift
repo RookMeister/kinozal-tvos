@@ -16,6 +16,7 @@ struct VideoLibApp: App {
         }
         @Dependency(\.defaultDatabase) var database
         SiteAccount.start(database)
+        HistorySync.shared.start()
         Connectivity.shared.start()
 
         KingfisherManager.shared.defaultOptions += [

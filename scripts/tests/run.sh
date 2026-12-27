@@ -27,6 +27,7 @@ CORE=(
   LocalWatched.swift
   SubtitleCues.swift
   AccountShelf.swift
+  SyncJournal.swift
   HistoryTrouble.swift
   HistoryDays.swift
   MonthGrid.swift
