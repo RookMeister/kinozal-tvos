@@ -194,7 +194,7 @@
 			name = TopShelf;
 			productName = TopShelf;
 			productReference = DE70F5E1F000000000000000 /* TopShelf.appex */;
-			productType = "com.apple.product-type.tv-app-extension";
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
