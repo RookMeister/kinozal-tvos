@@ -200,27 +200,38 @@ private struct HeroDots: View {
     }
 }
 
-/// Takes the focus where the banner's buttons end and hands it back. What's left of a swipe comes here again and again: only
-/// the first time is heard.
+/// Where the banner's buttons end: a move from the last of them comes here and is refused, so the button keeps the focus and
+/// stays still while the banner turns.
 private struct HeroEnd: UIViewRepresentable {
     static let width: CGFloat = 2
 
+    /// The button next to it is in focus. From anywhere else, as from the shelf below, there's nothing here to come to.
+    let isOpen: Bool
     let isSilent: () -> Bool
     let entered: () -> Void
 
     func makeUIView(context _: Context) -> Spot { Spot() }
 
     func updateUIView(_ spot: Spot, context _: Context) {
+        spot.isOpen = isOpen
         spot.isSilent = isSilent
         spot.entered = entered
     }
 
     final class Spot: UIView {
+        var isOpen = false
         var isSilent: () -> Bool = { false }
         var entered: () -> Void = {}
 
-        override var canBecomeFocused: Bool { true }
+        override var canBecomeFocused: Bool { isOpen }
 
+        override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
+            guard context.nextFocusedView === self else { return super.shouldUpdateFocus(in: context) }
+            Task { entered() }
+            return false
+        }
+
+        // Should the focus get here all the same, it's handed back.
         override func soundIdentifierForFocusUpdate(in _: UIFocusUpdateContext) -> UIFocusSoundIdentifier? {
             isSilent() ? UIFocusSoundIdentifier.none : .default
         }
@@ -274,7 +285,7 @@ private struct HeroBanner: View {
             HStack(spacing: 24) {
                 HStack(spacing: 0) {
                     if hasPrevious {
-                        end {
+                        end(of: .watch) {
                             focus = .watch
                             turnOnce(-1)
                         }
@@ -301,8 +312,7 @@ private struct HeroBanner: View {
                     Image(systemName: "chevron.right")
                         .font(.callout.bold())
                         .accessibilityHidden(true)
-                    end {
-                        // Back on the button it came from: one more move turns to the next.
+                    end(of: .about) {
                         focus = .about
                         turnOnce(1)
                     }
@@ -323,8 +333,8 @@ private struct HeroBanner: View {
     /// Just turned with the remote.
     private var isTurning: Bool { Date.now.timeIntervalSince(turnedAt) < 0.6 }
 
-    private func end(_ entered: @escaping () -> Void) -> some View {
-        HeroEnd(isSilent: { isTurning }, entered: entered)
+    private func end(of button: Spot, entered: @escaping () -> Void) -> some View {
+        HeroEnd(isOpen: focus == button, isSilent: { isTurning }, entered: entered)
             .frame(width: HeroEnd.width, height: 60)
             .accessibilityHidden(true)
     }
