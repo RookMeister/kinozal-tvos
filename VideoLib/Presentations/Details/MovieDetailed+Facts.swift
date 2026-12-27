@@ -15,12 +15,15 @@ extension MovieDetailed {
         if let countries, !countries.isEmpty { facts.append(countries.prefix(2).map(\.name).joined(separator: ", ")) }
         if let genres, !genres.isEmpty { facts.append(genres.prefix(2).map(\.name).joined(separator: ", ")) }
         if let duration, duration > 0 {
-            facts.append(duration >= 60 ? "\(duration / 60) ч \(duration % 60) мин" : "\(duration) мин")
+            facts.append(duration >= 60 ? "\(duration / 60)\u{a0}ч\u{a0}\(duration % 60)\u{a0}мин" : "\(duration)\u{a0}мин")
         }
         if let ageRestriction, !ageRestriction.isEmpty { facts.append(ageRestriction) }
-        if let imdbRating { facts.append("IMDb \(Self.text(imdbRating.value))") }
-        if let kpRating { facts.append("КП \(Self.text(kpRating.value))") }
-        if imdbRating == nil, kpRating == nil, let rating { facts.append("Сайт \(Self.text(rating))") }
+        // Too long for a line, it breaks before the ratings and not inside them.
+        var ratings: [String] = []
+        if let imdbRating { ratings.append("IMDb\u{a0}\(Self.text(imdbRating.value))") }
+        if let kpRating { ratings.append("КП\u{a0}\(Self.text(kpRating.value))") }
+        if imdbRating == nil, kpRating == nil, let rating { ratings.append("Сайт\u{a0}\(Self.text(rating))") }
+        if !ratings.isEmpty { facts.append(ratings.joined(separator: "\u{a0}·\u{a0}")) }
         return facts.joined(separator: " · ")
     }
 
