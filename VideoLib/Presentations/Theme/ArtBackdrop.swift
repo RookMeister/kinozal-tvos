@@ -7,6 +7,8 @@ struct ArtBackdrop: View {
     let art: String?
     let colors: String?
     var isBelowFold = false
+    /// false: the page draws the picture itself, and here are only its colours.
+    var hasPicture = true
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -18,25 +20,36 @@ struct ArtBackdrop: View {
                 .scaleEffect(11.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(0.55)
-            SiteImage(url: art, size: CGSize(width: 860, height: 1140), alignment: .top, placeholder: .clear)
-                .mask {
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black.opacity(0.5), location: 0.25),
-                        .init(color: .black, location: 0.5),
-                    ], startPoint: .leading, endPoint: .trailing)
-                }
+            if hasPicture { ArtPicture(art: art) }
             LinearGradient(stops: [
                 .init(color: .black.opacity(0.85), location: 0),
                 .init(color: .black.opacity(0.35), location: 0.35),
                 .init(color: .clear, location: 0.65),
             ], startPoint: .bottom, endPoint: .top)
-            Color.black.opacity(isBelowFold ? 0.7 : 0)
+            .opacity(isBelowFold && !hasPicture ? 0 : 1)
+            // The colours alone are calm enough as they are.
+            Color.black.opacity(isBelowFold ? (hasPicture ? 0.7 : 0.35) : 0)
         }
         .clipped()
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+}
+
+/// The sharp picture at the right of the page, melting away towards the text.
+struct ArtPicture: View {
+    let art: String?
+
+    var body: some View {
+        SiteImage(url: art, size: CGSize(width: 860, height: 1140), alignment: .top, placeholder: .clear)
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.5), location: 0.25),
+                    .init(color: .black, location: 0.5),
+                ], startPoint: .leading, endPoint: .trailing)
+            }
     }
 }
 

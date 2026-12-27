@@ -49,6 +49,8 @@ struct HomeFeature {
 
     /// How many titles take turns in the banner.
     private static let heroCount = 5
+    /// How long each is shown, in seconds.
+    static let heroTurn: Double = 10
 
     @Dependency(\.movieListsRepository) private var movieListsRepository
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
@@ -179,7 +181,7 @@ struct HomeFeature {
 
     private func heroTimer() -> Effect<Action> {
         .run { send in
-            for await _ in clock.timer(interval: .seconds(10)) {
+            for await _ in clock.timer(interval: .seconds(Self.heroTurn)) {
                 await send(.heroTick, animation: .easeInOut(duration: 0.7))
             }
         }

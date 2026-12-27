@@ -6,9 +6,15 @@ struct HomeView: View {
     let library: StoreOf<WatchingLaterFeature>
 
     @State private var isBelowFold = false
+    /// How far the page's content starts from the top of the screen.
+    @State private var topInset: CGFloat = 0
 
     private var slide: HomeFeature.HeroSlide? {
         store.slides.indices.contains(store.heroIndex) ? store.slides[store.heroIndex] : nil
+    }
+
+    private var art: String? {
+        slide.map { $0.details.hposter.isEmpty ? $0.details.poster : $0.details.hposter }
     }
 
     var body: some View {
@@ -23,6 +29,11 @@ struct HomeView: View {
                             store.send(.heroVisible(isVisible))
                         } content: {
                             HeroBanner(slide: slide)
+                        }
+                        .overlay(alignment: .bottom) {
+                            if store.slides.count > 1 {
+                                HeroDots(count: store.slides.count, index: store.heroIndex, isTurning: !store.heroHidden)
+                            }
                         }
                     }
                     if !library.continueWatching.isEmpty {
@@ -43,18 +54,92 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
+                .background(alignment: .top) {
+                    if let slide {
+                        HeroArt(art: art, topInset: topInset)
+                            .id(slide.id)
+                            .transition(.opacity)
+                    }
+                }
             }
             .scrollClipDisabled()
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, inset in topInset = inset }
         }
         .background {
             if let slide {
-                ArtBackdrop(art: slide.details.hposter.isEmpty ? slide.details.poster : slide.details.hposter, colors: slide.details.poster, isBelowFold: isBelowFold)
+                ArtBackdrop(art: art, colors: slide.details.poster, isBelowFold: isBelowFold, hasPicture: false)
                     .id(slide.id)
                     .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.8), value: slide?.id)
         .onAppear { store.send(.onAppear) }
+    }
+}
+
+/// The banner's picture: a part of the page, so it scrolls away with the banner and leaves only its colours behind the
+/// shelves (see `ArtBackdrop`).
+private struct HeroArt: View {
+    let art: String?
+    let topInset: CGFloat
+
+    var body: some View {
+        // From edge to edge of the screen, past the page's own margins.
+        GeometryReader { page in
+            let edge = page.frame(in: .global).minX
+            ArtPicture(art: art)
+                // No line where it ends: the colours take over.
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                }
+                .frame(width: page.size.width + edge * 2, alignment: .trailing)
+                .offset(x: -edge, y: -topInset)
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Which of the banner's slides is shown, as in the TV app: its dot is long and fills up until the next one's turn.
+private struct HeroDots: View {
+    let count: Int
+    let index: Int
+    /// Off screen the banner stands still, and its turn starts over when it's back.
+    let isTurning: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(0 ..< count, id: \.self) { dot in
+                if dot == index {
+                    Turn(isTurning: isTurning).id(isTurning)
+                } else {
+                    Circle().fill(.white.opacity(0.5)).frame(width: 10, height: 10)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.black.opacity(0.35), in: .capsule)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Слайд \(index + 1) из \(count)"))
+    }
+
+    private struct Turn: View {
+        let isTurning: Bool
+        @State private var isFull = false
+
+        var body: some View {
+            Capsule()
+                .fill(.white.opacity(0.5))
+                .frame(width: 32, height: 10)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(.white).frame(width: isFull ? 32 : 10)
+                }
+                .onAppear {
+                    guard isTurning else { return }
+                    withAnimation(.linear(duration: HomeFeature.heroTurn)) { isFull = true }
+                }
+        }
     }
 }
 
