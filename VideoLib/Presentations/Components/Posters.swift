@@ -153,7 +153,8 @@ struct PosterCard: View {
                         .padding(12)
                         .padding(.top, place.isEmpty ? 0 : 50)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                        // Dark enough under the words for a white poster.
+                        .background(LinearGradient(colors: place.isEmpty ? [.clear, .black.opacity(0.85)] : [.clear, .black.opacity(0.7), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
                     }
                 }
                 .overlay(alignment: .topTrailing) {
