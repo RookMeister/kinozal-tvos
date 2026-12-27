@@ -69,6 +69,11 @@ struct HistoryView: View {
     @State private var shown: HistoryShown?
     @State private var asked: Ask?
     @State private var changes = 0
+    /// How many rows are on the page: at each press the remote's focus is looked for among all of them, and with the
+    /// whole history there that takes seconds.
+    @State private var limit = Self.portion
+
+    private static let portion = 60
     @State private var redated: HistoryChosen?
     @State private var deleted: HistoryChosen?
     @Bindable private var list = HistoryListState.shared
@@ -143,7 +148,10 @@ struct HistoryView: View {
         guard !Task.isCancelled else { return }
         let isNarrowed = ask.filter != .all || new.isSearch
         // Another filter or search: what's found is in sight.
-        if asked?.filter != ask.filter || asked?.query != ask.query || list.folds.isNarrowed != isNarrowed { list.folds.narrow(isNarrowed) }
+        if asked?.filter != ask.filter || asked?.query != ask.query || list.folds.isNarrowed != isNarrowed {
+            list.folds.narrow(isNarrowed)
+            limit = Self.portion
+        }
         (shown, asked) = (new, ask)
     }
 
@@ -189,29 +197,85 @@ struct HistoryView: View {
             .font(.callout)
             .padding(.top, 20)
         }
-        ForEach(shown.days) { day in
-            let isOpen = list.folds.isOpen(day.id)
-            Button {
-                withAnimation { list.folds.toggle(day.id) }
-            } label: {
-                HStack(spacing: 16) {
-                    Text(verbatim: title(day.id))
-                    Text(verbatim: day.items.count.grouped)
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.down")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isOpen ? 0 : -90))
-                }
-                .font(.headline)
-            }
-            .buttonStyle(HeadingButtonStyle())
-            .accessibilityValue(isOpen ? "Раскрыто" : "Свёрнуто")
-            .padding(.top, 30)
-            if isOpen {
-                ForEach(shown.entries[day.id] ?? []) { entry($0, shown) }
+        let rows = self.rows(shown)
+        let last = Set(rows.suffix(20).map(\.id))
+        ForEach(rows) { row in
+            // One view for each row, so the rest needn't be made to count them.
+            VStack(alignment: .leading) { view(row, shown) }
+                .onAppear { if last.contains(row.id) { more(rows) } }
+        }
+        // Still in sight with no row to come: days were folded, say.
+        Color.clear
+            .frame(height: 1)
+            .id(limit)
+            .onAppear { more(rows) }
+    }
+
+    private func more(_ rows: [Row]) {
+        if rows.count >= limit { limit = rows.count + Self.portion }
+    }
+
+    /// A day's heading, an entry of it, an episode of an opened one.
+    private enum Row: Identifiable {
+        case day(HistoryDay<HistoryLine>)
+        case entry(HistoryEntry<HistoryLine>)
+        case episode(HistoryLine, of: String)
+
+        var id: String {
+            switch self {
+            case let .day(day): "day|\(day.id.timeIntervalSince1970)"
+            case let .entry(entry): "entry|\(entry.id)"
+            case let .episode(line, entry): "episode|\(entry)|\(line.id)"
             }
         }
+    }
+
+    private func rows(_ shown: HistoryShown) -> [Row] {
+        var rows: [Row] = []
+        for day in shown.days where rows.count < limit {
+            rows.append(.day(day))
+            guard list.folds.isOpen(day.id) else { continue }
+            // Within a day too: what the site had marked may all be of one.
+            for entry in shown.entries[day.id] ?? [] where rows.count < limit {
+                rows.append(.entry(entry))
+                if isOpen(entry, shown) { rows += entry.items.map { .episode($0, of: entry.id) } }
+            }
+        }
+        return rows
+    }
+
+    private func isOpen(_ entry: HistoryEntry<HistoryLine>, _ shown: HistoryShown) -> Bool {
+        entry.isGroup && list.opened.contains(entry.id) != shown.opened.contains(entry.id)
+    }
+
+    @ViewBuilder
+    private func view(_ row: Row, _ shown: HistoryShown) -> some View {
+        switch row {
+        case let .day(day): heading(day)
+        case let .entry(entry): self.entry(entry, isOpen: isOpen(entry, shown))
+        case let .episode(line, _): episode(line)
+        }
+    }
+
+    private func heading(_ day: HistoryDay<HistoryLine>) -> some View {
+        let isOpen = list.folds.isOpen(day.id)
+        return Button {
+            withAnimation { list.folds.toggle(day.id) }
+        } label: {
+            HStack(spacing: 16) {
+                Text(verbatim: title(day.id))
+                Text(verbatim: day.items.count.grouped)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.down")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isOpen ? 0 : -90))
+            }
+            .font(.headline)
+        }
+        .buttonStyle(HeadingButtonStyle())
+        .accessibilityValue(isOpen ? "Раскрыто" : "Свёрнуто")
+        .padding(.top, 30)
     }
 
     private func title(_ day: Date) -> String {
@@ -220,9 +284,8 @@ struct HistoryView: View {
     }
 
     @ViewBuilder
-    private func entry(_ entry: HistoryEntry<HistoryLine>, _ shown: HistoryShown) -> some View {
+    private func entry(_ entry: HistoryEntry<HistoryLine>, isOpen: Bool) -> some View {
         if let line = entry.items.last {
-            let isOpen = entry.isGroup && list.opened.contains(entry.id) != shown.opened.contains(entry.id)
             MediaRow(title: line.name, detail: entry.isGroup ? entry.text : line.detail, poster: line.poster) {
                 // With no page on the site a series still has its episodes to show.
                 if let movie = line.movie { openRoute(.details(movie)) } else if entry.isGroup { toggle(entry) }
@@ -235,18 +298,17 @@ struct HistoryView: View {
                 }
                 actions(entry.items)
             }
-            if isOpen {
-                ForEach(entry.items) { line in
-                    MediaRow(title: line.detail, detail: "") {
-                        if let movie = line.movie { openRoute(.details(movie)) }
-                    } trailing: {
-                        Text(verbatim: line.facts)
-                    }
-                    .contextMenu { actions([line]) }
-                    .padding(.leading, 108)
-                }
-            }
         }
+    }
+
+    private func episode(_ line: HistoryLine) -> some View {
+        MediaRow(title: line.detail, detail: "") {
+            if let movie = line.movie { openRoute(.details(movie)) }
+        } trailing: {
+            Text(verbatim: line.facts)
+        }
+        .contextMenu { actions([line]) }
+        .padding(.leading, 108)
     }
 
     private func toggle(_ entry: HistoryEntry<HistoryLine>) {
