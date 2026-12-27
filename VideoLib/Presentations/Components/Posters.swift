@@ -1,3 +1,4 @@
+import Defaults
 import Kingfisher
 import SwiftUI
 
@@ -41,7 +42,8 @@ struct SiteImage: View {
     var body: some View {
         KFImage(url.flatMap { URL(string: $0) })
             .setProcessor(DownsamplingImageProcessor(size: CGSize(width: size.width * scale, height: size.height * scale)))
-            .alternativeSources(fallback.flatMap { URL(string: $0) }.map { [.network($0)] })
+            .alternativeSources([fallback.flatMap { URL(string: $0) }, PictureServer.twin(of: url)].compactMap { $0.map { .network($0) } })
+            .onSuccess { PictureServer.answered($0.source.url) }
             .cacheOriginalImage()
             .placeholder { placeholder }
             .fade(duration: 0.2)
@@ -49,6 +51,23 @@ struct SiteImage: View {
             .scaledToFill()
             .frame(width: size.width, height: size.height, alignment: alignment)
             .clipped()
+    }
+}
+
+/// The site keeps its pictures on several servers, and a provider may not let through to some of them: a picture that didn't
+/// load is looked for under the same path on the server that answered last.
+@MainActor
+private enum PictureServer {
+    private static let key = Defaults.Key<String?>("picture_server", default: nil)
+
+    static func answered(_ url: URL?) {
+        if let host = url?.host(), Defaults[key] != host { Defaults[key] = host }
+    }
+
+    static func twin(of url: String?) -> URL? {
+        guard let url, let host = Defaults[key], var parts = URLComponents(string: url), parts.host != nil, parts.host != host else { return nil }
+        parts.host = host
+        return parts.url
     }
 }
 
