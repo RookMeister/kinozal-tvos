@@ -133,17 +133,18 @@ actor HistorySync {
         guard !unsent.isEmpty else { return }
 
         let device = await UIDevice.current.name
-        func write(_ records: [String], to name: String) async throws {
+        func write(_ records: [String], to name: String) async throws -> String {
             let data = try SyncFile(device: access.device, name: device, records: records).sealed(file: name, key: key)
-            let md5 = try await disk.write(data, to: name)
-            folder.didWrite(name, md5: md5)
+            return try await disk.write(data, to: name)
         }
         if needsAll {
-            try await write(unsent, to: folder.all)
-            if listed[folder.new] != nil { try await write([], to: folder.new) }
+            let (all, new) = (folder.all, folder.new)
+            folder.didWrite(all, md5: try await write(unsent, to: all))
+            if listed[new] != nil { folder.didWrite(new, md5: try await write([], to: new)) }
         } else {
             folder.add(unsent)
-            try await write(folder.records, to: folder.new)
+            let (new, records) = (folder.new, folder.records)
+            folder.didWrite(new, md5: try await write(records, to: new))
         }
         guard isCurrent(access) else { return }
         self.folder = folder
