@@ -16,6 +16,9 @@ enum Tabs: Hashable, Identifiable {
     case newEpisodes
     case settings
 
+    /// The sidebar, from the top.
+    static let menu: [Tabs] = [.search, .home, .catalog, .collections, .watchingLater, .newEpisodes, .upcoming, .bookmarks, .history, .recap, .settings]
+
     /// Its name in the sidebar.
     var title: String {
         switch self {

@@ -197,6 +197,40 @@ private struct HeroDots: View {
     }
 }
 
+/// Takes the focus where the banner's buttons end and hands it back. What's left of a swipe comes here again and again: only
+/// the first time is heard.
+private struct HeroEnd: UIViewRepresentable {
+    static let width: CGFloat = 2
+
+    let isSilent: () -> Bool
+    let entered: () -> Void
+
+    func makeUIView(context _: Context) -> Spot { Spot() }
+
+    func updateUIView(_ spot: Spot, context _: Context) {
+        spot.isSilent = isSilent
+        spot.entered = entered
+    }
+
+    final class Spot: UIView {
+        var isSilent: () -> Bool = { false }
+        var entered: () -> Void = {}
+
+        override var canBecomeFocused: Bool { true }
+
+        override func soundIdentifierForFocusUpdate(in _: UIFocusUpdateContext) -> UIFocusSoundIdentifier? {
+            isSilent() ? UIFocusSoundIdentifier.none : .default
+        }
+
+        override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+            super.didUpdateFocus(in: context, with: coordinator)
+            guard context.nextFocusedView === self else { return }
+            // Not in the middle of the system's own move.
+            Task { entered() }
+        }
+    }
+}
+
 /// The trend on show: its name and facts over its art, which the page draws behind everything.
 private struct HeroBanner: View {
     let slide: HomeFeature.HeroSlide
@@ -205,19 +239,20 @@ private struct HeroBanner: View {
     /// 1: to the next slide, -1: to the one before.
     let turn: (Int) -> Void
 
-    /// `before` and `after` stand at the ends of the buttons, unseen: a move past the last button turns the banner. Before the
+    /// At the ends of the buttons there's a `HeroEnd`, unseen: a move past the last button turns the banner. Before the
     /// first slide there's none, and the way left goes to the menu.
-    private enum Spot { case before, watch, about, after }
-
-    private static let endWidth: CGFloat = 2
+    private enum Spot { case watch, about }
 
     @FocusState private var focus: Spot?
     /// One swipe is one slide: what's left of it, still going, would turn another.
     @State private var turnedAt = Date.distantPast
+    /// What was here until the banner turned by itself: pressed that very moment, the button still means it.
+    @State private var replaced: (slide: HomeFeature.HeroSlide, at: Date)?
     @Environment(\.openRoute) private var openRoute
 
     private var movie: MovieSimple {
-        MovieSimple(movieId: slide.details.movieId, name: slide.details.nameRussian, poster: slide.details.poster)
+        let slide = replaced.flatMap { Date.now.timeIntervalSince($0.at) < 1 ? $0.slide : nil } ?? slide
+        return MovieSimple(movieId: slide.details.movieId, name: slide.details.nameRussian, poster: slide.details.poster)
     }
 
     var body: some View {
@@ -235,7 +270,12 @@ private struct HeroBanner: View {
             .animation(.smooth(duration: 0.5), value: slide.id)
             HStack(spacing: 24) {
                 HStack(spacing: 0) {
-                    if hasPrevious { end(.before) }
+                    if hasPrevious {
+                        end {
+                            focus = .watch
+                            turnOnce(-1)
+                        }
+                    }
                     Button {
                         openRoute(.watch(movie))
                     } label: {
@@ -245,7 +285,7 @@ private struct HeroBanner: View {
                     .focused($focus, equals: .watch)
                 }
                 // Under the words on every slide, with the unseen end before it or not.
-                .padding(.leading, hasPrevious ? -Self.endWidth : 0)
+                .padding(.leading, hasPrevious ? -HeroEnd.width : 0)
                 Button {
                     openRoute(.details(movie))
                 } label: {
@@ -258,35 +298,31 @@ private struct HeroBanner: View {
                     Image(systemName: "chevron.right")
                         .font(.callout.bold())
                         .accessibilityHidden(true)
-                    end(.after)
+                    end {
+                        // Back on the button it came from: one more move turns to the next.
+                        focus = .about
+                        turnOnce(1)
+                    }
                 }
             }
-            .onChange(of: focus) { old, new in
-                switch new {
-                case .before:
-                    focus = .watch
-                    if old == .watch { turnOnce(-1) }
-                case .after:
-                    // Back on the button it came from: one more move turns to the next.
-                    focus = .about
-                    if old == .about { turnOnce(1) }
-                default: break
-                }
+            .onChange(of: slide) { old, _ in
+                replaced = isTurning ? nil : (old, .now)
             }
         }
     }
 
     private func turnOnce(_ step: Int) {
-        guard Date.now.timeIntervalSince(turnedAt) > 0.6 else { return }
+        guard !isTurning else { return }
         turnedAt = .now
         turn(step)
     }
 
-    private func end(_ spot: Spot) -> some View {
-        Color.clear
-            .frame(width: Self.endWidth, height: 60)
-            .focusable()
-            .focused($focus, equals: spot)
+    /// Just turned with the remote.
+    private var isTurning: Bool { Date.now.timeIntervalSince(turnedAt) < 0.6 }
+
+    private func end(_ entered: @escaping () -> Void) -> some View {
+        HeroEnd(isSilent: { isTurning }, entered: entered)
+            .frame(width: HeroEnd.width, height: 60)
             .accessibilityHidden(true)
     }
 

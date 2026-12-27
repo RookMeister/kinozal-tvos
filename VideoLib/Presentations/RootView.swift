@@ -143,19 +143,8 @@ struct RootView: View {
 
     private var sections: some View {
         TabView(selection: $store.selectedTab) {
-            tab(.search)
-            tab(.home)
-            tab(.catalog)
-            tab(.collections)
-            TabSection("Моё") {
-                tab(.watchingLater)
-                tab(.newEpisodes)
-                tab(.upcoming)
-                tab(.bookmarks)
-                tab(.history)
-                tab(.recap)
-            }
-            tab(.settings)
+            // No `TabSection`: with one, a move to the left past the page's edge doesn't open the menu.
+            ForEach(Tabs.menu) { tab($0) }
         }
         .tabViewStyle(.sidebarAdaptable)
         .overlay(alignment: .bottom) {
