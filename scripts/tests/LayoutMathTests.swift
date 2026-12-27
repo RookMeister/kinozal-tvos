@@ -949,7 +949,7 @@ expect(syncEmpty.history == syncFull.history, true, "sync: and gets there")
 // What another version may send and this one doesn't know would keep the history from opening.
 let syncStrange = #"{"kind":"viewing","id":"z","stamp":5,"device":"x","data":{"titleId":"1","path":"","name":"","poster":"","acting":"","voice":"","season":"","episode":"","endedAt":1,"position":1,"duration":1,"finished":0,"source":"hologram","isDeleted":0}}"#
 expect(SyncJournal.take(syncStrange, kind: "viewing").map { syncTV.sql($0.sql, $0.values) }, [], "sync: a source this version doesn't know")
-expect(syncTV.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b"], "sync: isn't taken")
+expect(syncTV.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b", "d", "e", "f"], "sync: isn't taken")
 expect(SyncJournal.take(syncStrange, kind: "hologram") == nil, true, "sync: nor a kind")
 
 // The files on the Disk. The sample was made by other means: the Mac's app has to open and write the same.
