@@ -84,7 +84,7 @@ struct BookmarksFeature {
                 return .none
 
             case .destination(.dismiss):
-                return .send(.reloadBookmarks(reset: true))
+                return .send(.reloadBookmarks(reset: false))
 
             case .destination:
                 return .none
@@ -121,7 +121,7 @@ struct BookmarksFeature {
                 state.siteRevision = SiteRevision.current
                 state.bookmarks = .data(bookmarks)
 
-                return .none
+                return showChosenFolder(&state)
 
             case let .bookmarksLoaded(.failure(error)):
                 state.bookmarks = .error(error)
@@ -129,13 +129,7 @@ struct BookmarksFeature {
                 return .none
 
             case .reloadMovies:
-                guard let selectedBookmark = state.selectedBookmark else { return .none }
-
-                state.movies = .loading
-                state.paginationState = .idle
-                state.page = 1
-
-                return loadMovies(id: selectedBookmark, state: state, isInitial: true)
+                return reloadMovies(&state)
 
             case .loadMore:
                 guard state.paginationState == .idle, let selectedBookmark = state.selectedBookmark else { return .none }
@@ -167,10 +161,7 @@ struct BookmarksFeature {
                 state.bookmarks = .data(bookmarks)
 
                 if state.selectedBookmark == bookmark.bookmarkId {
-                    state.selectedBookmark = nil
-                    state.movies = .data([])
-
-                    return .cancel(id: CancelID.movies)
+                    return showChosenFolder(&state)
                 }
 
                 return .none
@@ -254,6 +245,29 @@ struct BookmarksFeature {
         }
         .ifLet(\.$alert, action: \.alert)
         .ifLet(\.$destination, action: \.destination)
+    }
+
+    /// Reads the chosen folder; with none chosen, or the chosen one gone, the first.
+    private func showChosenFolder(_ state: inout State) -> Effect<Action> {
+        let folders = state.bookmarks.data ?? []
+        if !folders.contains(where: { $0.bookmarkId == state.selectedBookmark }) {
+            state.selectedBookmark = folders.first?.bookmarkId
+        }
+        guard state.selectedBookmark != nil else {
+            state.movies = .data([])
+            return .cancel(id: CancelID.movies)
+        }
+        return reloadMovies(&state)
+    }
+
+    private func reloadMovies(_ state: inout State) -> Effect<Action> {
+        guard let selectedBookmark = state.selectedBookmark else { return .none }
+
+        state.movies = .loading
+        state.paginationState = .idle
+        state.page = 1
+
+        return loadMovies(id: selectedBookmark, state: state, isInitial: true)
     }
 
     private func loadMovies(id: Int, state: State, isInitial: Bool) -> Effect<Action> {

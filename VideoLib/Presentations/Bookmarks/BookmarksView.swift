@@ -14,7 +14,7 @@ struct BookmarksView: View {
                 VStack(alignment: .leading, spacing: Metrics.rowGap) {
                     folders(bookmarks)
                     if store.selectedBookmark == nil {
-                        Text(verbatim: bookmarks.isEmpty ? "Папок пока нет. Создайте первую." : "Выберите папку.")
+                        Text(verbatim: "Папок пока нет. Создайте первую.")
                             .foregroundStyle(.secondary)
                     } else {
                         LoadedView(state: store.movies) {
