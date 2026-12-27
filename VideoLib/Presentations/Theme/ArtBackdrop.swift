@@ -7,8 +7,6 @@ struct ArtBackdrop: View {
     let art: String?
     let colors: String?
     var isBelowFold = false
-    /// false: the page draws the picture itself, and here are only its colours.
-    var hasPicture = true
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -21,7 +19,7 @@ struct ArtBackdrop: View {
                 .scaleEffect(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(0.55)
-            if hasPicture { ArtPicture(art: art).opacity(isBelowFold ? 0 : 1) }
+            ArtPicture(art: art).opacity(isBelowFold ? 0 : 1)
             LinearGradient(stops: [
                 .init(color: .black.opacity(0.85), location: 0),
                 .init(color: .black.opacity(0.35), location: 0.35),
@@ -42,10 +40,9 @@ struct ArtPicture: View {
     static let size = CGSize(width: 860, height: 1140)
 
     let art: String?
-    var fade: Double? = 0.6
 
     var body: some View {
-        SiteImage(url: art, size: Self.size, alignment: .top, placeholder: .clear, fade: fade)
+        SiteImage(url: art, size: Self.size, alignment: .top, placeholder: .clear, fade: 0.6)
             .mask {
                 LinearGradient(stops: [
                     .init(color: .clear, location: 0),

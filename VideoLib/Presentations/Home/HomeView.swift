@@ -5,38 +5,20 @@ struct HomeView: View {
     let store: StoreOf<HomeFeature>
     let library: StoreOf<WatchingLaterFeature>
 
-    @State private var isBelowFold = false
     /// How far the page's content starts from the top of the screen.
     @State private var topInset: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
 
-    private var slide: HomeFeature.HeroSlide? {
-        store.slides.indices.contains(store.heroIndex) ? store.slides[store.heroIndex] : nil
-    }
-
-    private var art: String? {
-        slide.map { $0.details.hposter.isEmpty ? $0.details.poster : $0.details.hposter }
-    }
-
+    // The banner's parts read its turn by themselves: read here, each slide would have all the shelves gone through again.
     var body: some View {
         LoadedView(state: store.categories) {
             store.send(.reload)
         } content: { categories in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowGap) {
-                    if let slide {
-                        // Down to the dots, so that with the first shelf in focus the buttons and the dots stay in sight.
-                        ArtHeader(height: 0.84) { isVisible in
-                            withAnimation { isBelowFold = !isVisible }
-                            store.send(.heroVisible(isVisible))
-                        } content: {
-                            HeroBanner(slide: slide, hasNext: store.slides.count > 1, hasPrevious: store.heroIndex > 0) { store.send(.heroTurned($0)) }
-                                .padding(.bottom, 90)
-                        }
-                        .overlay(alignment: .bottom) {
-                            if store.slides.count > 1 {
-                                HeroDots(count: store.slides.count, index: store.heroIndex, isTurning: !store.heroHidden)
-                            }
-                        }
+                    if !store.slides.isEmpty {
+                        HeroHeader(store: store)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     }
                     if !library.continueWatching.isEmpty {
                         ShelfRow(title: "Продолжить просмотр", items: library.continueWatching) { WatchingCard(movie: $0) }
@@ -57,51 +39,111 @@ struct HomeView: View {
                     }
                 }
                 .background(alignment: .top) {
-                    if let slide {
-                        HeroArt(art: art, topInset: topInset)
-                            .id(slide.id)
-                            .transition(.asymmetric(
-                                // By the picture's own width: the next one follows right behind.
-                                insertion: .offset(x: store.isHeroBack ? -ArtPicture.size.width : ArtPicture.size.width),
-                                removal: .offset(x: store.isHeroBack ? ArtPicture.size.width : -ArtPicture.size.width)
-                            ).combined(with: .opacity))
-                    }
+                    if !store.slides.isEmpty { HeroStage(store: store, topInset: topInset, headerHeight: headerHeight) }
                 }
             }
             .scrollClipDisabled()
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, inset in topInset = inset }
         }
-        .background {
-            if let slide {
-                ArtBackdrop(art: art, colors: slide.details.poster, isBelowFold: isBelowFold, hasPicture: false)
-                    .id(slide.id)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeInOut(duration: 0.8), value: slide?.id)
+        .background { HeroBackdrop(store: store) }
         .onAppear { store.send(.onAppear) }
     }
 }
 
-/// The banner's picture: a part of the page, so it scrolls away with the banner and leaves only its colours behind the
-/// shelves (see `ArtBackdrop`).
-private struct HeroArt: View {
-    let art: String?
+private extension HomeFeature.State {
+    var slide: HomeFeature.HeroSlide? { slides.indices.contains(heroIndex) ? slides[heroIndex] : nil }
+}
+
+/// The banner's words, buttons and dots.
+private struct HeroHeader: View {
+    let store: StoreOf<HomeFeature>
+
+    var body: some View {
+        // Down to the dots, so that with the first shelf in focus the buttons and the dots stay in sight.
+        ArtHeader(height: 0.84) { store.send(.heroVisible($0)) } content: {
+            if let slide = store.slide {
+                HeroBanner(slide: slide, hasNext: store.slides.count > 1, hasPrevious: store.heroIndex > 0) { store.send(.heroTurned($0)) }
+                    .padding(.bottom, 90)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if store.slides.count > 1 {
+                HeroDots(count: store.slides.count, index: store.heroIndex, isTurning: !store.heroHidden)
+            }
+        }
+    }
+}
+
+/// The banner's slides, as in the TV app: each fills the screen, and the next one comes in right behind the one leaving. A part
+/// of the page, so they scroll away with it. All of them are here at once, so the next is ready when its turn comes.
+private struct HeroStage: View {
+    let store: StoreOf<HomeFeature>
     let topInset: CGFloat
+    let headerHeight: CGFloat
+
+    /// A little past the foot of the screen.
+    private static let height = ArtPicture.size.height
+
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         // From edge to edge of the screen, past the page's own margins.
         GeometryReader { page in
             let edge = page.frame(in: .global).minX
-            // At once: it's moving in already.
-            ArtPicture(art: art, fade: nil)
-                // Down to the foot of the screen, so that it's plain to see how the banner leaves.
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+            let width = page.size.width + edge * 2
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(store.slides.enumerated()), id: \.element.id) { index, slide in
+                    let place = place(of: index)
+                    // Only the one coming and the one leaving move; another going round to the far side isn't seen.
+                    let isMoving = place == 0 || place == (store.isHeroBack ? 1 : -1)
+                    picture(slide)
+                        .frame(width: width, height: Self.height)
+                        .offset(x: CGFloat(place) * width)
+                        .animation(isMoving ? .smooth(duration: 0.55) : nil, value: store.heroIndex)
                 }
-                .frame(width: page.size.width + edge * 2, alignment: .trailing)
-                .offset(x: -edge, y: -topInset)
+            }
+            // The first shelf lies on the banner's foot, and comes off it once the page is scrolled: the banner then ends right
+            // above the shelf, and under it is the plain background.
+            .offset(x: -edge, y: -topInset - (store.heroHidden ? Self.height - topInset - headerHeight : 0))
+            .animation(.smooth(duration: 0.5), value: store.heroHidden)
         }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    /// 0: on screen, 1: at its right, -1: at its left.
+    private func place(of index: Int) -> Int {
+        let count = store.slides.count
+        let ahead = (index - store.heroIndex + count) % count
+        if count == 2, ahead == 1 { return store.isHeroBack ? 1 : -1 }
+        return ahead == count - 1 && ahead > 0 ? -1 : ahead
+    }
+
+    private func picture(_ slide: HomeFeature.HeroSlide) -> some View {
+        ZStack(alignment: .topTrailing) {
+            HeroPicture(url: slide.details.poster, processor: HeroPictures.colors)
+            HeroPicture(url: slide.details.hposter.isEmpty ? slide.details.poster : slide.details.hposter, processor: HeroPictures.art(scale: scale))
+                .frame(width: ArtPicture.size.width, height: ArtPicture.size.height)
+        }
+    }
+}
+
+/// Under the shelves: calm, in the colours of the slide on show.
+private struct HeroBackdrop: View {
+    let store: StoreOf<HomeFeature>
+
+    var body: some View {
+        ZStack {
+            Color(white: 0.08)
+            if let slide = store.slide {
+                HeroPicture(url: slide.details.poster, processor: HeroPictures.colors)
+                    .opacity(0.45)
+                    .id(slide.id)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.6), value: store.heroIndex)
+        .ignoresSafeArea()
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -179,10 +221,11 @@ private struct HeroBanner: View {
                     .id(slide.id)
                     // Once the picture has moved in.
                     .transition(.asymmetric(
-                        insertion: .opacity.animation(.easeOut(duration: 0.4).delay(0.5)),
-                        removal: .opacity.animation(.easeIn(duration: 0.2))
+                        insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.35)),
+                        removal: .opacity.animation(.easeIn(duration: 0.15))
                     ))
             }
+            .animation(.smooth(duration: 0.5), value: slide.id)
             HStack(spacing: 24) {
                 HStack(spacing: 0) {
                     if hasPrevious { end(.before) }

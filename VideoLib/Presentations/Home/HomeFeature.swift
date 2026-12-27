@@ -41,7 +41,6 @@ struct HomeFeature {
         case heroTick
         /// Turned with the remote: 1 to the next slide, -1 to the one before.
         case heroTurned(Int)
-        case heroMoved(Int)
         case heroVisible(Bool)
         case delegate(Delegate)
 
@@ -121,20 +120,15 @@ struct HomeFeature {
                 return !visible || state.slides.count < 2 ? .cancel(id: CancelID.heroTimer) : heroTimer()
 
             case .heroTick:
-                guard !state.heroHidden else { return .none }
-
-                return turn(by: 1, &state)
-
-            case let .heroTurned(step):
-                // Its turn starts now.
-                return .merge(turn(by: step, &state), state.slides.count > 1 ? heroTimer() : .none)
-
-            case let .heroMoved(step):
-                guard !state.slides.isEmpty else { return .none }
-
-                state.heroIndex = (state.heroIndex + step + state.slides.count) % state.slides.count
+                if !state.heroHidden { turn(by: 1, &state) }
 
                 return .none
+
+            case let .heroTurned(step):
+                turn(by: step, &state)
+
+                // Its turn starts now.
+                return state.slides.count > 1 ? heroTimer() : .none
 
             case .delegate:
                 return .none
@@ -193,17 +187,11 @@ struct HomeFeature {
         .cancellable(id: CancelID.hero, cancelInFlight: true)
     }
 
-    private func turn(by step: Int, _ state: inout State) -> Effect<Action> {
-        guard state.slides.count > 1 else { return .none }
+    private func turn(by step: Int, _ state: inout State) {
+        guard state.slides.count > 1 else { return }
 
-        let turns = state.isHeroBack != (step < 0)
         state.isHeroBack = step < 0
-
-        return .run { send in
-            // The slide on screen first learns which way to leave.
-            if turns { try await clock.sleep(for: .milliseconds(50)) }
-            await send(.heroMoved(step), animation: .easeInOut(duration: 0.7))
-        }
+        state.heroIndex = (state.heroIndex + step + state.slides.count) % state.slides.count
     }
 
     private func heroTimer() -> Effect<Action> {
