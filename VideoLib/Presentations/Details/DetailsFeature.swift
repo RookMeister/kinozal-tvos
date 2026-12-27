@@ -24,6 +24,9 @@ struct DetailsFeature {
         var autoWatch: Bool
         /// «Смотреть» or an episode was pressed before its stream was in: it plays once it is.
         var pendingPlay: PendingPlay?
+        /// When the buttons came up. A press right after was meant for the page before them: the focus lands on «Смотреть»
+        /// by itself, and a second press on the card, while the page was still loading, would start the film.
+        fileprivate var shownAt: Date?
         /// What the player is showing over the page.
         var player: PlayerData?
 
@@ -87,6 +90,9 @@ struct DetailsFeature {
 
     private enum CancelID { case load, bookmarks }
 
+    /// How long after the buttons come up a press isn't taken for one on them.
+    private static let settling: TimeInterval = 0.8
+
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.movieDetailsRepository) private var movieDetailsRepository
     @Dependency(\.accountRepository) private var accountRepository
@@ -132,6 +138,7 @@ struct DetailsFeature {
             case let .detailsLoaded(.success(details)):
                 state.details = .data(details)
                 state.siteRevision = SiteRevision.current
+                state.shownAt = now
 
                 guard details.available, details.voiceActing?.isEmpty == false else {
                     state.autoWatch = false
@@ -157,6 +164,8 @@ struct DetailsFeature {
                 return .none
 
             case let .watchTapped(startOver):
+                guard isSettled(state) else { return .none }
+
                 state.pendingPlay = PendingPlay(startOver: startOver)
 
                 guard state.selection?.error == nil else { return .send(.selection(.retry)) }
@@ -164,6 +173,8 @@ struct DetailsFeature {
                 return playWhenReady(&state)
 
             case let .episodeTapped(episode):
+                guard isSettled(state) else { return .none }
+
                 state.pendingPlay = PendingPlay(startOver: false)
 
                 guard episode != state.selection?.selectedEpisode else {
@@ -248,6 +259,10 @@ struct DetailsFeature {
         .ifLet(\.selection, action: \.selection) {
             MovieSelectionFeature()
         }
+    }
+
+    private func isSettled(_ state: State) -> Bool {
+        state.shownAt.map { now.timeIntervalSince($0) > Self.settling } ?? true
     }
 
     /// Opens the player once the stream of what's chosen is in, or says why it can't.
