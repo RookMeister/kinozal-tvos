@@ -33,6 +33,17 @@ struct DetailsView: View {
                 isBelowFold: isBelowFold
             )
         }
+        .overlay(alignment: .bottomLeading) {
+            // The name is known from the poster: it's here at once, about where the page then has it.
+            if store.details.data == nil, store.details.error == nil, let title = store.title {
+                Text(verbatim: title)
+                    .font(.title.bold())
+                    .lineLimit(2)
+                    .frame(maxWidth: 900, alignment: .leading)
+                    .padding(.bottom, 540)
+                    .transition(.opacity)
+            }
+        }
         .overlay(alignment: .top) {
             if isBelowFold, let details = store.details.data { DetailsTitleBar(title: details.nameRussian).transition(.opacity) }
         }
@@ -297,7 +308,7 @@ private struct DetailsShelves: View {
             }
         }
         if !details.watchAlsoMovies.isEmpty {
-            ShelfRow(title: "Похожее", items: details.watchAlsoMovies) { PosterCard(movie: $0) }
+            ShelfRow(title: "Похожее", items: details.watchAlsoMovies) { PosterCard(movie: $0).posterMenu($0) }
         }
         people("Режиссёры", details.producer)
         people("В ролях", details.actors)

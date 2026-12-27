@@ -74,10 +74,10 @@ struct BookmarksView: View {
     }
 
     private func grid(_ movies: [MovieSimple]) -> some View {
-        LazyVGrid(columns: Metrics.columns, spacing: Metrics.rowGap) {
+        LazyVGrid(columns: Metrics.columns, spacing: Metrics.gridGap) {
             ForEach(movies) { movie in
                 PosterCard(movie: movie)
-                    .contextMenu {
+                    .posterMenu(movie) {
                         if let id = movie.movieId.id {
                             Button("Убрать из папки", role: .destructive) { store.send(.removeMovies([id])) }
                         }

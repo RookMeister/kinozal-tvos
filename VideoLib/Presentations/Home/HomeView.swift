@@ -21,11 +21,14 @@ struct HomeView: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     }
                     if !library.continueWatching.isEmpty {
-                        ShelfRow(title: "Продолжить просмотр", items: library.continueWatching) { WatchingCard(movie: $0) }
+                        ShelfRow(title: "Продолжить просмотр", items: library.continueWatching) { movie in
+                            WatchingCard(movie: movie)
+                                .posterMenu(movie.simple) { LibraryMenu(store: library, movie: movie) }
+                        }
                     }
                     ForEach(categories) { category in
                         ShelfRow(title: category.title, items: category.movies, all: .category(category.category, category.movies)) {
-                            PosterCard(movie: $0)
+                            PosterCard(movie: $0).posterMenu($0)
                         }
                         .onAppear {
                             if category.id == categories.last?.id { store.send(.loadMore()) }

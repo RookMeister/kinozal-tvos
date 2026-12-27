@@ -21,21 +21,24 @@ struct SearchView: View {
             } else {
                 VStack(alignment: .leading, spacing: Metrics.rowGap) {
                     if !store.recent.isEmpty {
-                        HStack(spacing: 20) {
-                            ForEach(store.recent, id: \.self) { query in
-                                Button(query) { store.send(.recentTapped(query)) }
-                                    .contextMenu {
-                                        Button("Убрать", role: .destructive) { store.send(.recentRemoved(query)) }
-                                        Button("Очистить недавние запросы", role: .destructive) { store.send(.recentCleared) }
-                                    }
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 20) {
+                                ForEach(store.recent, id: \.self) { query in
+                                    Button(query) { store.send(.recentTapped(query)) }
+                                        .contextMenu {
+                                            Button("Убрать", role: .destructive) { store.send(.recentRemoved(query)) }
+                                            Button("Очистить недавние запросы", role: .destructive) { store.send(.recentCleared) }
+                                        }
+                                }
                             }
                         }
+                        .scrollClipDisabled()
                         .font(.caption)
                         .lineLimit(1)
                         .focusSection()
                     }
                     if let popular = store.popular.data, !popular.isEmpty {
-                        ShelfRow(title: "Популярно сейчас", items: popular) { PosterCard(movie: $0) }
+                        ShelfRow(title: "Популярно сейчас", items: popular) { PosterCard(movie: $0).posterMenu($0) }
                     }
                 }
             }

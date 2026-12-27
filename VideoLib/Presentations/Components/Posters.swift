@@ -57,6 +57,8 @@ enum Metrics {
     static let corner: CGFloat = 12
     static let gap: CGFloat = 40
     static let rowGap: CGFloat = 50
+    /// Between a grid's rows: a poster in focus grows and moves its name down, and must stay clear of the row under it.
+    static let gridGap: CGFloat = 80
     static let columns = [GridItem(.adaptive(minimum: poster.width), spacing: gap, alignment: .top)]
 }
 
@@ -106,7 +108,7 @@ private enum PictureServer {
     }
 }
 
-/// A poster with its name: opens the title's page.
+/// A poster with its name: pressed, it opens the title's page; Play/Pause starts the title.
 struct PosterCard: View {
     let movie: MovieSimple
     /// Under the name: the season and episode, what's left.
@@ -122,10 +124,15 @@ struct PosterCard: View {
     @Environment(\.openRoute) private var openRoute
     @Environment(\.posterSpace) private var posterSpace
 
+    /// The title with this card's own `id`.
+    private var carded: MovieSimple {
+        MovieSimple(movieId: movie.movieId, name: movie.name, details: movie.details, poster: movie.poster, cat: movie.cat, info: movie.info, id: id)
+    }
+
     var body: some View {
         Button {
             PosterGrowth.press(id)
-            openRoute(.details(MovieSimple(movieId: movie.movieId, name: movie.name, details: movie.details, poster: movie.poster, cat: movie.cat, info: movie.info, id: id)))
+            openRoute(.details(carded))
         } label: {
             SiteImage(url: CoverCache.shared[movie.movieId.id] ?? movie.poster, fallback: movie.poster, size: Metrics.poster)
                 .overlay(alignment: .bottom) {
@@ -135,8 +142,7 @@ struct PosterCard: View {
                                 Text(verbatim: line)
                                     .font(.caption2.weight(line == place.first ? .bold : .medium))
                                     .foregroundStyle(.white.opacity(line == place.first ? 1 : 0.8))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
+                                    .lineLimit(2)
                             }
                             if let progress {
                                 ProgressView(value: progress)
@@ -180,8 +186,38 @@ struct PosterCard: View {
             .frame(width: Metrics.poster.width)
         }
         .buttonStyle(.borderless)
+        .onPlayPauseCommand {
+            PosterGrowth.press(id)
+            openRoute(.watch(carded))
+        }
         // Without the title's number there's no page to open.
         .disabled(movie.movieId.id == nil)
+    }
+}
+
+/// What holding a poster down offers: the same first lines everywhere, then what the page adds of its own.
+private struct PosterMenu<More: View>: ViewModifier {
+    let movie: MovieSimple
+    @ViewBuilder let more: () -> More
+
+    @Environment(\.openRoute) private var openRoute
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            Button("Смотреть", systemImage: "play") { openRoute(.watch(movie)) }
+            Button("Открыть страницу", systemImage: "info.circle") { openRoute(.details(movie)) }
+            more()
+        }
+    }
+}
+
+extension View {
+    func posterMenu(_ movie: MovieSimple) -> some View {
+        modifier(PosterMenu(movie: movie) { EmptyView() })
+    }
+
+    func posterMenu<More: View>(_ movie: MovieSimple, @ViewBuilder more: @escaping () -> More) -> some View {
+        modifier(PosterMenu(movie: movie, more: more))
     }
 }
 
@@ -228,9 +264,10 @@ struct PosterGrid: View {
     var loadMore: () -> Void = {}
 
     var body: some View {
-        LazyVGrid(columns: Metrics.columns, spacing: Metrics.rowGap) {
+        LazyVGrid(columns: Metrics.columns, spacing: Metrics.gridGap) {
             ForEach(movies) { movie in
                 PosterCard(movie: movie)
+                    .posterMenu(movie)
                     .onAppear {
                         if movies.suffix(12).contains(where: { $0.id == movie.id }) { loadMore() }
                     }

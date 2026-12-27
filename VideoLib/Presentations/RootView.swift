@@ -150,6 +150,8 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if let siteBan { SiteClosedBar(ban: siteBan) }
         }
+        // The library's titles are changed from Home too, so what went wrong is told here.
+        .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
     }
 
     private func tab(_ tab: Tabs) -> some TabContent<Tabs> {

@@ -9,15 +9,23 @@ struct MyShowsSettings: View {
     @Binding var hasToken: Bool
     let enterToken: () -> Void
 
+    @State private var isDisconnecting = false
+
     var body: some View {
         Section {
             if hasToken {
                 SwitchRow(title: "Отмечать просмотренное из плеера", isOn: $scrobble)
                 SwitchRow(title: "Кнопка «Отметить просмотренным» отмечает и там", isOn: $markButton)
-                Button("Отключить MyShows", role: .destructive) {
-                    MyShowsToken.delete()
-                    hasToken = false
-                }
+                Button("Отключить MyShows", role: .destructive) { isDisconnecting = true }
+                    .confirmationDialog("Отключить MyShows?", isPresented: $isDisconnecting, titleVisibility: .visible) {
+                        Button("Отключить", role: .destructive) {
+                            MyShowsToken.delete()
+                            hasToken = false
+                        }
+                        Button("Отмена", role: .cancel) {}
+                    } message: {
+                        Text("Чтобы подключить снова, понадобится токен с сайта MyShows.")
+                    }
             } else {
                 Button("Ввести токен", action: enterToken)
             }

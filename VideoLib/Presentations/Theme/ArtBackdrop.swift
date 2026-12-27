@@ -71,7 +71,7 @@ struct ArtHeader<Content: View>: View {
     }
 }
 
-/// The year, the countries, the genres, the ratings: in one line, a little smaller when it's long.
+/// The year, the countries, the genres, the ratings: in two lines when it's long.
 struct FactsLine: View {
     let details: MovieDetailed
 
@@ -79,7 +79,6 @@ struct FactsLine: View {
         Text(verbatim: details.factsLine)
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .lineLimit(2)
     }
 }

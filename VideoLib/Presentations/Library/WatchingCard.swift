@@ -16,10 +16,10 @@ struct WatchingCard: View {
         return [line, progress?.remainingText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
-    /// «2 сезон, 5 серия» and «Ещё 3 серии».
+    /// «2 сезон, 5 серия» and «Ещё 3 серии». Too long for the poster, it breaks after the season.
     private var place: [String] {
         guard !movie.watched else { return [] }
-        return [movie.place.map { "\($0.season) сезон, \($0.episode) серия" }, movie.episodesLeft].compactMap { $0 }
+        return [movie.place.map { "\($0.season)\u{a0}сезон, \($0.episode)\u{a0}серия" }, movie.episodesLeft].compactMap { $0 }
     }
 
     var body: some View {

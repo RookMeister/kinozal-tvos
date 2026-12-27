@@ -28,10 +28,10 @@ struct LibraryView: View {
                     if store.filtered.isEmpty {
                         EmptyMessage(text: "Здесь пока ничего нет", symbol: "film.stack")
                     } else {
-                        LazyVGrid(columns: Metrics.columns, spacing: Metrics.rowGap) {
+                        LazyVGrid(columns: Metrics.columns, spacing: Metrics.gridGap) {
                             ForEach(store.filtered) { movie in
                                 WatchingCard(movie: movie)
-                                    .contextMenu { menu(movie) }
+                                    .posterMenu(movie.simple) { LibraryMenu(store: store, movie: movie) }
                             }
                         }
                         .focusSection()
@@ -41,15 +41,19 @@ struct LibraryView: View {
             .scrollClipDisabled()
         }
         .onAppear { store.send(.onAppear) }
-        .alert($store.scope(state: \.alert, action: \.alert))
     }
 
     private func title(_ segment: WatchingSegment) -> String {
         store.state.count(segment).map { "\(segment.title) · \($0)" } ?? segment.title
     }
+}
 
-    @ViewBuilder
-    private func menu(_ movie: MovieWatchLater) -> some View {
+/// A library title's own lines in the menu of its poster, here and on Home.
+struct LibraryMenu: View {
+    let store: StoreOf<WatchingLaterFeature>
+    let movie: MovieWatchLater
+
+    var body: some View {
         if !movie.isFromBookmarks {
             Button(movie.watched ? "Снять отметку «Просмотрено»" : "Отметить просмотренным") { store.send(.switchWatched(movie)) }
             if !movie.watched {

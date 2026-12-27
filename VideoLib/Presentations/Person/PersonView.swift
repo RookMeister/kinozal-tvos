@@ -22,7 +22,7 @@ struct PersonView: View {
                         }
                     }
                     ForEach(roles(person)) { role in
-                        ShelfRow(title: role.title, items: role.movies) { PosterCard(movie: $0) }
+                        ShelfRow(title: role.title, items: role.movies) { PosterCard(movie: $0).posterMenu($0) }
                     }
                 }
             }

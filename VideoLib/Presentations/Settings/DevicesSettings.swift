@@ -8,6 +8,7 @@ struct DevicesSettings: View {
     let enterCode: () -> Void
 
     @Default(.isLoggedIn) private var isLoggedIn
+    @State private var isDisconnecting = false
 
     private let sync = SyncState.shared
 
@@ -28,9 +29,15 @@ struct DevicesSettings: View {
                     .disabled(!isLoggedIn)
                 }
                 if !sync.isWithMac, !sync.isSignedOut { Button("Ввести код с Mac", action: enterCode) }
-                Button("Отключить синхронизацию", role: .destructive) {
-                    Task { await HistorySync.shared.disconnect() }
-                }
+                Button("Отключить синхронизацию", role: .destructive) { isDisconnecting = true }
+                    .confirmationDialog("Отключить синхронизацию?", isPresented: $isDisconnecting, titleVisibility: .visible) {
+                        Button("Отключить", role: .destructive) {
+                            Task { await HistorySync.shared.disconnect() }
+                        }
+                        Button("Отмена", role: .cancel) {}
+                    } message: {
+                        Text("История останется на этой приставке и на Диске. Чтобы подключить снова, понадобится войти в Яндекс и ввести код с Mac.")
+                    }
             }
         } header: {
             Text(verbatim: "Общая история")
