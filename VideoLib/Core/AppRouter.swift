@@ -5,9 +5,8 @@ enum AppRoute: Equatable, Sendable {
     case signIn
     /// «Выйти» in Settings: the main window asks to confirm.
     case signOut
+    /// The account has no premium any more, or never had it.
     case premium
-    /// A title's page, from a notification.
-    case title(MovieSimple)
 }
 
 struct AppRouter: Sendable {

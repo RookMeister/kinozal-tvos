@@ -17,3 +17,9 @@ struct MovieSeason: Identifiable, Hashable, Codable {
         self.id = id
     }
 }
+
+extension MovieSeason {
+    func with(episodes: [MovieEpisode]) -> MovieSeason {
+        MovieSeason(seasonId: seasonId, name: name, episodes: episodes, isSelected: isSelected, url: url, id: id)
+    }
+}

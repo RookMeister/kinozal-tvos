@@ -1,0 +1,151 @@
+import Kingfisher
+import SwiftUI
+
+/// Opens a title, list or person on the stack. Set by `RootView` for everything inside it. Equal by the store it goes to:
+/// a changed environment value would redraw every card on screen.
+struct OpenRoute: Sendable, Equatable {
+    let id: ObjectIdentifier?
+    let open: @MainActor @Sendable (Destinations) -> Void
+
+    @MainActor func callAsFunction(_ route: Destinations) { open(route) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
+extension EnvironmentValues {
+    @Entry var openRoute = OpenRoute(id: nil) { _ in }
+}
+
+enum Metrics {
+    static let poster = CGSize(width: 240, height: 360)
+    static let gap: CGFloat = 40
+    static let rowGap: CGFloat = 50
+    static let columns = [GridItem(.adaptive(minimum: poster.width), spacing: gap, alignment: .top)]
+}
+
+/// A picture of the site's, decoded at the size it's drawn: an Apple TV has little memory.
+struct SiteImage: View {
+    let url: String?
+    let size: CGSize
+
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        KFImage(url.flatMap { URL(string: $0) })
+            .setProcessor(DownsamplingImageProcessor(size: CGSize(width: size.width * scale, height: size.height * scale)))
+            .cacheOriginalImage()
+            .placeholder { Rectangle().fill(.gray.opacity(0.25)) }
+            .fade(duration: 0.2)
+            .resizable()
+            .scaledToFill()
+            .frame(width: size.width, height: size.height)
+            .clipped()
+    }
+}
+
+/// A poster with its name: opens the title's page.
+struct PosterCard: View {
+    let movie: MovieSimple
+    /// Under the name: the season and episode, what's left.
+    var note: String?
+    /// How far in (0…1): a bar at the poster's foot.
+    var progress: Double?
+    var isDimmed = false
+
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        Button {
+            openRoute(.details(movie))
+        } label: {
+            SiteImage(url: movie.poster, size: Metrics.poster)
+                .overlay(alignment: .bottom) {
+                    if let progress {
+                        ProgressView(value: progress)
+                            .padding(12)
+                            .background(.black.opacity(0.5))
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if let rating = movie.cat?.rating {
+                        Text(verbatim: String(format: "%.1f", rating))
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.65), in: .capsule)
+                            .padding(10)
+                    }
+                }
+                .opacity(isDimmed ? 0.55 : 1)
+            VStack(spacing: 4) {
+                Text(verbatim: movie.name ?? "")
+                    .font(.caption)
+                    .lineLimit(2)
+                if let note = note ?? movie.info?.title ?? movie.details, !note.isEmpty {
+                    Text(verbatim: note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(width: Metrics.poster.width)
+        }
+        .buttonStyle(.borderless)
+        // Without the title's number there's no page to open.
+        .disabled(movie.movieId.id == nil)
+    }
+}
+
+/// A titled row that scrolls sideways.
+struct ShelfRow<Items: RandomAccessCollection, Card: View>: View where Items.Element: Identifiable {
+    let title: String
+    let items: Items
+    /// «Все» after the last card.
+    var all: Destinations?
+    @ViewBuilder let card: (Items.Element) -> Card
+
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text(verbatim: title)
+                .font(.headline)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Metrics.gap) {
+                    ForEach(items) { card($0) }
+                    if let all {
+                        Button {
+                            openRoute(all)
+                        } label: {
+                            Label("Все", systemImage: "chevron.right")
+                                .frame(width: Metrics.poster.width, height: Metrics.poster.height)
+                        }
+                        .buttonStyle(.card)
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
+        .focusSection()
+    }
+}
+
+/// Titles in a grid; near its end the next page is asked for.
+struct PosterGrid: View {
+    let movies: [MovieSimple]
+    var pagination: DataPaginationState = .idle
+    var loadMore: () -> Void = {}
+
+    var body: some View {
+        LazyVGrid(columns: Metrics.columns, spacing: Metrics.rowGap) {
+            ForEach(movies) { movie in
+                PosterCard(movie: movie)
+                    .onAppear {
+                        if movies.suffix(12).contains(where: { $0.id == movie.id }) { loadMore() }
+                    }
+            }
+        }
+        if pagination == .loading { ProgressView().frame(maxWidth: .infinity) }
+    }
+}

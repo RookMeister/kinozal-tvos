@@ -1,24 +1,195 @@
+import ComposableArchitecture
 import Defaults
+import SQLiteData
 import SwiftUI
 
-/// The first launch asks for the site's address; after that, the app's sections in the bar at the top.
+/// The first launch asks for the site's address; after that, the app's sections, and over them the pages opened from
+/// them.
 struct RootView: View {
+    @Bindable var store: StoreOf<AppFeature>
+
+    @FetchAll(Viewing.all) private var viewings: [Viewing]
+    @Default(.placesForgottenAt) private var placesForgottenAt
+    /// What was last played of each title, read from the journal as it changes.
+    @State private var history = KPWatchHistory()
+
+    @Default(.isLoggedIn) private var isLoggedIn
+    @Default(.historyAccount) private var historyAccount
+    @Default(.isUserPremium) private var isUserPremium
+    @Default(.premiumGate) private var premiumGate
     @Default(.mirror) private var mirror
+    @Default(.siteBan) private var siteBan
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        watched
+            .fullScreenCover(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
+                SignInView(store: store)
+            }
+            .confirmationDialog("Выйти из аккаунта?", isPresented: $store.isSignOutPresented, titleVisibility: .visible) {
+                Button("Выйти", role: .destructive) { store.send(.signOutConfirmed) }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("История этого аккаунта вернётся, когда вы войдёте снова.")
+            }
+            .alert($store.scope(state: \.alert, action: \.alert))
+            .alert("История просмотров не открылась", isPresented: isHistoryTrouble) {} message: {
+                Text("Файл истории на этой приставке повреждён или занят. То, что записал сайт, загрузится снова.")
+            }
+            .task { store.send(.appLaunched) }
+    }
+
+    /// The pages with what watches the account and the journal. Apart from `body`: all in one, the compiler may give up
+    /// on it.
+    private var watched: some View {
+        pages
+            .environment(\.kpWatchHistory, history)
+            .environment(\.openRoute, openRoute)
+            .onChange(of: history, initial: true) { store.send(.watchingLater(.historyChanged(history))) }
+            .onChange(of: viewings, initial: true) {
+                readHistory()
+                store.send(.journalChanged)
+            }
+            .onChange(of: placesForgottenAt) { readHistory() }
+            // Signed in or out, or straight in to another account.
+            .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) { store.send(.loggedInChanged(isLoggedIn)) }
+            // Any page of the site says how much premium is left: when that no longer fits, it's checked.
+            .onChange(of: isUserPremium) { _, days in
+                if isLoggedIn, (days != nil) != (premiumGate == .open) { store.send(.checkPremium) }
+            }
+            .onChange(of: siteBan == nil) { _, isOpen in
+                if isOpen { store.send(.siteOpened) }
+            }
+            .onChange(of: mirror) { store.send(.siteAddressChanged) }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                // Bought on the phone meanwhile, maybe.
+                case .active: if isPremiumGateShown { store.send(.checkPremium) }
+                // The system may end the app any moment now.
+                case .background: Task { await ViewingLog.recordPlaying() }
+                default: break
+                }
+            }
+    }
+
+    private var isHistoryTrouble: Binding<Bool> {
+        Binding { AppUI.shared.historyTrouble != nil } set: { if !$0 { AppUI.shared.historyTrouble = nil } }
+    }
+
+    @ViewBuilder
+    private var pages: some View {
         if SiteAddress.isConfigured(mirror) {
-            TabView {
-                Tab(Tabs.home.title, systemImage: Tabs.home.image) {
-                    HomeView()
-                        // Another address: its own titles.
-                        .id(mirror)
+            NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
+                sections
+            } destination: { pathStore in
+                Group {
+                    if isPremiumGateShown {
+                        premiumGateView
+                    } else {
+                        page(pathStore)
+                    }
                 }
-                Tab("Настройки", systemImage: "gearshape") {
-                    SettingsView()
-                }
+                // The stack doesn't hand its environment down to the pages pushed on it.
+                .environment(\.kpWatchHistory, history)
+                .environment(\.openRoute, openRoute)
             }
         } else {
             OnboardingView()
+        }
+    }
+
+    private var sections: some View {
+        TabView(selection: $store.selectedTab) {
+            tab(.search)
+            tab(.home)
+            TabSection("Моё") {
+                tab(.watchingLater)
+                tab(.newEpisodes)
+                tab(.upcoming)
+                tab(.bookmarks)
+                tab(.history)
+            }
+            TabSection("Каталог") {
+                ForEach(CatalogSection.allCases) { tab(.catalog($0)) }
+                tab(.collections)
+            }
+            tab(.settings)
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .overlay(alignment: .bottom) {
+            if let siteBan { SiteClosedBar(ban: siteBan) }
+        }
+    }
+
+    private func tab(_ tab: Tabs) -> some TabContent<Tabs> {
+        Tab(tab.title, systemImage: tab.image, value: tab) { root(for: tab) }
+    }
+
+    @ViewBuilder
+    private func root(for tab: Tabs) -> some View {
+        // Signed out, the site isn't asked: its sections only ask to sign in.
+        if !isLoggedIn, tab.needAccount || tab.needsSite {
+            ErrorView(message: "Войдите в аккаунт", signIn: true) {}
+        } else if isPremiumGateShown, tab.needsSite {
+            premiumGateView
+        } else {
+            section(tab)
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ tab: Tabs) -> some View {
+        switch tab {
+        case .home:
+            HomeView(store: store.scope(state: \.home, action: \.home), library: store.scope(state: \.watchingLater, action: \.watchingLater))
+        case .search:
+            SearchView(store: store.scope(state: \.search, action: \.search))
+        case let .catalog(section):
+            CatalogView(store: store.scope(state: \.catalog, action: \.catalog), section: section)
+        case .collections:
+            CollectionsView(store: store.scope(state: \.collections, action: \.collections))
+        case .watchingLater:
+            LibraryView(store: store.scope(state: \.watchingLater, action: \.watchingLater))
+        case .bookmarks:
+            BookmarksView(store: store.scope(state: \.bookmarks, action: \.bookmarks))
+        case .history:
+            HistoryView()
+        case .upcoming:
+            UpcomingView(store: store.scope(state: \.watchingLater, action: \.watchingLater))
+        case .newEpisodes:
+            NewEpisodesView(store: store.scope(state: \.seriesUpdates, action: \.seriesUpdates))
+        case .settings:
+            SettingsView()
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ store: StoreOf<AppFeature.Path>) -> some View {
+        switch store.case {
+        case let .details(store):
+            DetailsView(store: store)
+        case let .list(store):
+            ListView(store: store)
+        case let .person(store):
+            PersonView(store: store)
+        }
+    }
+
+    private var openRoute: OpenRoute {
+        OpenRoute(id: ObjectIdentifier(store)) { [store] in store.send(.pushRoute($0)) }
+    }
+
+    private func readHistory() {
+        history = KPWatchHistory(byId: WatchHistory.byTitle(viewings, forgotten: placesForgottenAt))
+    }
+
+    private var isPremiumGateShown: Bool {
+        isLoggedIn && premiumGate != .open
+    }
+
+    private var premiumGateView: some View {
+        PremiumGateView(gate: premiumGate, isChecking: store.isCheckingPremium, error: store.premiumError) {
+            store.send(.checkPremium)
         }
     }
 }

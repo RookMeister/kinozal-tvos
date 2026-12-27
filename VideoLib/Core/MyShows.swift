@@ -1,5 +1,6 @@
 import Defaults
 import Foundation
+import Security
 
 // КиноЗал → MyShows: автоотметки просмотренного через Scrobble API (https://myshows.me/scrobble, нужен MyShows PRO).
 // Плеер сообщает, что идёт и докуда досмотрено; от 80% MyShows считает просмотр досмотренным. Запись ждёт
@@ -14,20 +15,24 @@ extension Defaults.Keys {
 
 // MARK: - Token
 
-/// The user's MyShows token, in a file of the app's own (its sandbox container, readable by the user only), never
-/// in the preferences and never shown again once saved. Not in the keychain: the releases are signed ad hoc, a new
-/// signature every version, and the keychain would ask for access again after each update.
+/// The user's MyShows token, in the keychain, never in the preferences and never shown again once saved. Not in a file as
+/// in the Mac app: tvOS may clear the app's files.
 enum MyShowsToken {
-    private static var file: URL? {
-        guard let folder = try? Const.dataFolder else { return nil }
+    private static var query: [CFString: Any] {
         // Each site account has its own: another's viewings don't go to this profile (see `SiteAccount`).
-        let account = Defaults[.historyAccount].flatMap { $0 == Defaults[.firstAccount] ? nil : $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) }
-        return folder.appending(path: account.map { "myshows-token-\($0)" } ?? "myshows-token", directoryHint: .notDirectory)
+        let account = Defaults[.historyAccount].flatMap { $0 == Defaults[.firstAccount] ? nil : $0 }
+        return [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: "myshows-token",
+            kSecAttrAccount: account ?? "first",
+        ]
     }
 
     static var value: String? {
-        guard let file, let data = try? Data(contentsOf: file) else { return nil }
-        let token = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        var found: CFTypeRef?
+        let search = query.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 }
+        guard SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
+        let token = String(decoding: data, as: UTF8.self)
         return token.isEmpty ? nil : token
     }
 
@@ -35,19 +40,13 @@ enum MyShowsToken {
 
     @discardableResult
     static func save(_ token: String) -> Bool {
-        guard let file else { return false }
-        do {
-            try Data(token.utf8).write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            return true
-        } catch {
-            return false
-        }
+        delete()
+        let new = query.merging([kSecValueData: Data(token.utf8), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
+        return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
     }
 
     static func delete() {
-        guard let file else { return }
-        try? FileManager.default.removeItem(at: file)
+        SecItemDelete(query as CFDictionary)
     }
 
     /// The API takes ASCII only: a token copied with a Cyrillic letter in it is caught here, with a clear message.

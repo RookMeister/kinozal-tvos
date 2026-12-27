@@ -1,0 +1,39 @@
+import ComposableArchitecture
+import SwiftUI
+
+/// The site's collections.
+struct CollectionsView: View {
+    let store: StoreOf<CollectionsFeature>
+
+    @Environment(\.openRoute) private var openRoute
+
+    private static let picture = CGSize(width: 380, height: 214)
+
+    var body: some View {
+        LoadedView(state: store.collections) {
+            store.send(.reload)
+        } content: { collections in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.picture.width), spacing: Metrics.gap, alignment: .top)], spacing: Metrics.rowGap) {
+                    ForEach(collections) { collection in
+                        Button {
+                            openRoute(.collection(collection))
+                        } label: {
+                            SiteImage(url: collection.poster, size: Self.picture)
+                            Text(verbatim: collection.count.map { "\(collection.name) · \($0)" } ?? collection.name)
+                                .font(.caption)
+                                .lineLimit(2)
+                                .frame(width: Self.picture.width)
+                        }
+                        .buttonStyle(.borderless)
+                        .onAppear {
+                            if collections.suffix(8).contains(where: { $0.id == collection.id }) { store.send(.loadMore) }
+                        }
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
+        .onAppear { store.send(.onAppear) }
+    }
+}

@@ -8,13 +8,13 @@ enum Tabs: Hashable, Identifiable {
     case search
     case watchingLater
     case bookmarks
-    /// Every viewing this Mac knows of (see `Viewing`).
+    /// Every viewing this Apple TV knows of (see `Viewing`).
     case history
-    case profile
     case upcoming
     case newEpisodes
+    case settings
 
-    /// Its name in the top bar.
+    /// Its name in the sidebar.
     var title: String {
         switch self {
         case .home: "Главная"
@@ -24,9 +24,9 @@ enum Tabs: Hashable, Identifiable {
         case .watchingLater: "Досмотреть"
         case .bookmarks: "Закладки"
         case .history: "История"
-        case .profile: "Профиль"
         case .upcoming: "Скоро выйдет"
         case .newEpisodes: "Новые серии"
+        case .settings: "Настройки"
         }
     }
 
@@ -46,12 +46,12 @@ enum Tabs: Hashable, Identifiable {
             "bookmark"
         case .history:
             "clock"
-        case .profile:
-            "person.crop.circle"
         case .upcoming:
             "calendar"
         case .newEpisodes:
             "bell"
+        case .settings:
+            "gearshape"
         }
     }
 
@@ -59,7 +59,7 @@ enum Tabs: Hashable, Identifiable {
     /// releases kept here).
     var needsSite: Bool {
         switch self {
-        case .history, .upcoming:
+        case .history, .upcoming, .settings:
             false
         default:
             true
@@ -69,7 +69,7 @@ enum Tabs: Hashable, Identifiable {
     /// Not shown with nobody signed in: only the search and Home are, and they ask to sign in.
     var needAccount: Bool {
         switch self {
-        case .catalog, .collections, .watchingLater, .bookmarks, .profile, .newEpisodes, .history, .upcoming:
+        case .catalog, .collections, .watchingLater, .bookmarks, .newEpisodes, .history, .upcoming:
             true
         default:
             false

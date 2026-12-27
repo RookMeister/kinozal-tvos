@@ -1,4 +1,4 @@
-import Dependencies
+import ComposableArchitecture
 import Defaults
 import Kingfisher
 import SQLiteData
@@ -7,6 +7,8 @@ import SwiftUI
 @main
 struct VideoLibApp: App {
     @State private var cookiesManager: CookiesManager = .shared
+    /// Made after `init` has opened the database.
+    @State private var store: StoreOf<AppFeature>
 
     init() {
         prepareDependencies {
@@ -23,11 +25,13 @@ struct VideoLibApp: App {
         ]
         // Less than on a Mac: an Apple TV closes an app that takes too much memory.
         ImageCache.default.memoryStorage.config.totalCostLimit = 150 * 1024 * 1024
+
+        _store = State(initialValue: Store(initialState: AppFeature.State()) { AppFeature() })
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(store: store)
         }
     }
 }
