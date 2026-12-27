@@ -90,9 +90,9 @@ private struct HeroArt: View {
         GeometryReader { page in
             let edge = page.frame(in: .global).minX
             ArtPicture(art: art)
-                // Gone before the first shelf: its own lettering would show among the posters.
+                // Down to the foot of the screen, so that it's plain to see how the banner leaves.
                 .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 0.8)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: page.size.width + edge * 2, alignment: .trailing)
                 .offset(x: -edge, y: -topInset)
