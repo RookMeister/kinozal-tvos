@@ -30,6 +30,7 @@ final class PlayerModel {
     private(set) var quality: String
 
     /// Between two streams.
+    /// The stream is being asked for. From when the player has it, the wheel is the system's.
     private(set) var isLoading = true
     private(set) var error: String?
     /// A short line over the picture: where it resumed, or why it couldn't switch.
@@ -238,6 +239,7 @@ final class PlayerModel {
         describe(item)
         observe(item)
         player.replaceCurrentItem(with: item)
+        isLoading = false
     }
 
     private func unload() {
@@ -341,7 +343,6 @@ final class PlayerModel {
         }
         time = position
         isPlaced = true
-        isLoading = false
         player.play()
     }
 
