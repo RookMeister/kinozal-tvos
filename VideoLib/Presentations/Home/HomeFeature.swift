@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Defaults
 import SwiftUI
 
 @Reducer
@@ -21,7 +22,14 @@ struct HomeFeature {
         /// What the banner turns through: the trends.
         var slides: [HeroSlide] = []
 
+        /// The first shelf as it was last time, under the same `id` as the fresh one that takes its place.
+        fileprivate var saved: Category?
         fileprivate var nextPage: Categories?
+
+        /// What Home shows: the saved shelf until the site answers.
+        var shelves: DataState<[Category]> {
+            if let saved, categories.isLoading { .data([saved]) } else { categories }
+        }
     }
 
     /// A banner slide: a title's page and what it is to the user («Сейчас в тренде»).
@@ -70,20 +78,26 @@ struct HomeFeature {
                 return .send(.reload)
 
             case .reload:
+                // At launch only: later the page is asked for anew for a reason, and an old one would hide it.
+                let snapshot = state.categories == .idle ? HomeSnapshot.read() : nil
                 state.categories = .loading
                 state.paginationState = .idle
                 state.nextPage = Categories.allCases.first
-                state.hero = []
+                state.saved = snapshot.flatMap { snapshot in
+                    Categories.allCases.first.map { Category(category: $0, title: $0.localized, movies: snapshot.movies, id: uuid()) }
+                }
+                state.hero = snapshot?.hero ?? []
                 state.slides = []
                 state.heroIndex = 0
                 state.heroFailed = false
 
                 guard let page = state.nextPage else { return .cancel(id: CancelID.load) }
 
-                return load(page, isInitial: true)
+                return .merge(load(page, isInitial: true), rebuildSlides(&state))
 
             case let .loadMore(reset):
-                guard let page = state.nextPage, state.paginationState == .idle || reset else { return .none }
+                // Not from the saved shelf: the first page is still on its way.
+                guard let page = state.nextPage, state.categories.data != nil, state.paginationState == .idle || reset else { return .none }
 
                 state.paginationState = .loading
 
@@ -94,22 +108,32 @@ struct HomeFeature {
                     state.nextPage = Categories.allCases.element(after: category)
                 }
 
+                let saved = isInitial ? state.saved : nil
+                state.saved = nil
                 state.paginationState = state.categories.receivePage(
-                    result.map { [Category(category: category, title: category.localized, movies: $0, id: uuid())] },
+                    result.map { movies in
+                        let movies = saved.map { HomeSnapshot.keepingIds(movies, from: $0.movies) } ?? movies
+                        return [Category(category: category, title: category.localized, movies: movies, id: saved?.id ?? uuid())]
+                    },
                     isInitial: isInitial
                 )
 
-                if isInitial, state.hero.isEmpty, case let .success(movies) = result {
-                    return loadHero(Array(movies.prefix(Self.heroCount)))
-                }
+                guard isInitial, case let .success(movies) = result else { return .none }
 
-                return .none
+                let trends = Array(movies.prefix(Self.heroCount))
+                return .merge(
+                    save(state),
+                    // The same titles as last time: their pages needn't be read again.
+                    state.hero.map(\.movieId.id) == trends.map(\.movieId.id) ? .none : loadHero(trends, isQuiet: !state.hero.isEmpty),
+                    // The shelf has been on screen already and won't ask for the next one itself.
+                    saved == nil ? .none : .send(.loadMore())
+                )
 
             case let .heroLoaded(hero):
                 state.hero = hero
                 state.heroFailed = hero.isEmpty
 
-                return rebuildSlides(&state)
+                return .merge(rebuildSlides(&state), save(state))
 
             case let .heroVisible(visible):
                 guard visible == state.heroHidden else { return .none }
@@ -163,8 +187,16 @@ struct HomeFeature {
         .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 
+    private func save(_ state: State) -> Effect<Action> {
+        guard let movies = state.categories.data?.first?.movies, !movies.isEmpty else { return .none }
+        let snapshot = HomeSnapshot(site: Defaults[.mirror], movies: movies, hero: state.hero)
+
+        return .run { _ in snapshot.save() }
+    }
+
     /// The banner's titles one by one: the first shows as soon as its page is in.
-    private func loadHero(_ movies: [MovieSimple]) -> Effect<Action> {
+    /// - Parameter isQuiet: last time's banner is on screen, and gives way only to a whole new one.
+    private func loadHero(_ movies: [MovieSimple], isQuiet: Bool) -> Effect<Action> {
         .run { send in
             var hero: [MovieDetailed] = []
 
@@ -175,12 +207,12 @@ struct HomeFeature {
 
                 hero.append(details)
 
-                if hero.count == 1 {
+                if hero.count == 1, !isQuiet {
                     await send(.heroLoaded(hero), animation: .easeInOut)
                 }
             }
 
-            if hero.count != 1 {
+            if isQuiet ? !hero.isEmpty : hero.count != 1 {
                 await send(.heroLoaded(hero)) // all of them, or none (then the banner is left out)
             }
         }

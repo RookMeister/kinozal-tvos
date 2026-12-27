@@ -6,6 +6,8 @@ import SwiftUI
 struct LoadedView<Value: Equatable, Content: View>: View {
     let state: DataState<Value>
     let retry: () -> Void
+    /// Grey shapes of what's coming; nil: a spinner.
+    var placeholder: AnyView?
     @ViewBuilder let content: (Value) -> Content
 
     var body: some View {
@@ -14,10 +16,12 @@ struct LoadedView<Value: Equatable, Content: View>: View {
         } else if let error = state.error {
             ErrorView(message: error.kpMessage, signIn: error.needsSignIn, retry: retry)
         } else {
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Something has to hold the focus, or the remote does nothing on this page.
-                .focusable()
+            Group {
+                if let placeholder { placeholder } else { ProgressView() }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Something has to hold the focus, or the remote does nothing on this page.
+            .focusable()
         }
     }
 }

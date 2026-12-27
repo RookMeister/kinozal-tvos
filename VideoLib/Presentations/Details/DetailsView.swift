@@ -138,6 +138,12 @@ private struct DetailsActions: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            // Over the buttons: under them is the caption of the one in focus.
+            if store.selection == nil {
+                Text(verbatim: details.comingSoon ? "Ещё не вышло" : "На сайте этого пока нельзя посмотреть")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             HStack(spacing: 24) {
                 if let selection = store.selection {
                     watch(selection)
@@ -160,13 +166,9 @@ private struct DetailsActions: View {
                             .roundIcon()
                     }
                     .buttonBorderShape(.circle)
+                    .focusCaption(isWatched ? "Просмотрено" : "Отметить просмотренным")
                 }
                 AboutButton(details: details)
-            }
-            if store.selection == nil {
-                Text(verbatim: details.comingSoon ? "Ещё не вышло" : "На сайте этого пока нельзя посмотреть")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -201,6 +203,7 @@ private struct DetailsActions: View {
                         .roundIcon()
                 }
                 .buttonBorderShape(.circle)
+                .focusCaption("С начала")
             }
         }
     }
@@ -237,6 +240,7 @@ private struct DetailsActions: View {
                 .roundIcon()
         }
         .buttonBorderShape(.circle)
+        .focusCaption(store.isBookmarked ? "В закладках" : "В закладки")
     }
 }
 
@@ -244,6 +248,30 @@ private extension View {
     /// The symbols differ in size, the round buttons with them don't.
     func roundIcon() -> some View {
         labelStyle(.iconOnly).frame(width: 40, height: 40)
+    }
+
+    func focusCaption(_ text: String) -> some View { modifier(FocusCaption(text: text)) }
+}
+
+/// What a button without words does, said under it while it's in focus.
+private struct FocusCaption: ViewModifier {
+    let text: String
+
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .overlay(alignment: .bottom) {
+                Text(verbatim: text)
+                    .font(.caption2.weight(.medium))
+                    .fixedSize()
+                    // Clear of the button, which grows in focus.
+                    .alignmentGuide(.bottom) { $0[.top] - 14 }
+                    .opacity(isFocused ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: isFocused)
+                    .accessibilityHidden(true)
+            }
     }
 }
 
@@ -260,6 +288,7 @@ private struct AboutButton: View {
             Label("О фильме", systemImage: "info").roundIcon()
         }
         .buttonBorderShape(.circle)
+        .focusCaption("О фильме")
         .fullScreenCover(isPresented: $isShown) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {

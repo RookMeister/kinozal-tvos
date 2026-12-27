@@ -11,9 +11,7 @@ struct HomeView: View {
 
     // The banner's parts read its turn by themselves: read here, each slide would have all the shelves gone through again.
     var body: some View {
-        LoadedView(state: store.categories) {
-            store.send(.reload)
-        } content: { categories in
+        LoadedView(state: store.shelves, retry: { store.send(.reload) }, placeholder: AnyView(HomePlaceholder())) { categories in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowGap) {
                     if !store.slides.isEmpty {
@@ -52,6 +50,35 @@ struct HomeView: View {
         }
         .background { HeroBackdrop(store: store) }
         .onAppear { store.send(.onAppear) }
+    }
+}
+
+/// Where the banner's words and the first shelf will be: the very first launch has nothing to show yet.
+private struct HomePlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Spacer()
+            bar(width: 620, height: 64)
+            bar(width: 420, height: 28)
+            bar(width: 760, height: 28)
+            bar(width: 260, height: 66)
+                .padding(.bottom, 60)
+            bar(width: 240, height: 34)
+            HStack(spacing: Metrics.gap) {
+                ForEach(0 ..< 7, id: \.self) { _ in bar(width: Metrics.poster.width, height: Metrics.poster.height) }
+            }
+            // Only its top shows, as the shelf's does.
+            .frame(height: 100, alignment: .top)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Загрузка"))
+    }
+
+    private func bar(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: Metrics.corner)
+            .fill(.white.opacity(0.1))
+            .frame(width: width, height: height)
     }
 }
 
