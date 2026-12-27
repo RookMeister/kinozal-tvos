@@ -1,0 +1,22 @@
+# Сборка и устройство
+
+## Сборка
+
+- Нужны macOS и Xcode 26 или новее с поддержкой tvOS (Xcode → Settings → Components). Приложение работает на tvOS 26 и новее.
+- Проект `VideoLib.xcodeproj`, схема `VideoLib`. `VideoLib` — внутреннее имя, приложение называется «КиноЗал» (`KinoZal.app`, bundle id `com.kinozal.tv`).
+- Тесты и сборка для симулятора: `bash scripts/check.sh`. GitHub запускает её для каждого pull request.
+- На приставку: в Xcode выберите свою команду в Signing & Capabilities, свою Apple TV и нажмите ⌘R. С бесплатным аккаунтом приложение работает 7 дней.
+
+## Как устроен код
+
+- Swift 6, SwiftUI, [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture).
+- `VideoLib/Core`, `Data`, `Domain` перенесены из kinozal-macos: адрес сайта, запросы, разбор страниц, модели, история, MyShows. Исправили там ошибку в общем коде — перенесите исправление и сюда.
+- `VideoLib/Presentations` — экраны, сделаны заново для пульта.
+- Загрузок, автообновления и трейлеров YouTube нет.
+
+## Правила
+
+- **Никаких адресов сайта в коде, коммитах и скриншотах.** По умолчанию стоит заглушка `https://example.invalid/`.
+- Никакой аналитики и трекеров.
+- Тексты интерфейса — на русском.
+- Система может очистить файлы приложения на приставке (`Const.dataFolder`), пока оно закрыто: только там ничего важного не хранить.
