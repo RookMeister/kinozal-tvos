@@ -29,7 +29,7 @@ struct HomeView: View {
                             withAnimation { isBelowFold = !isVisible }
                             store.send(.heroVisible(isVisible))
                         } content: {
-                            HeroBanner(slide: slide, next: store.slides.count > 1 ? { store.send(.heroNext) } : nil)
+                            HeroBanner(slide: slide, hasNext: store.slides.count > 1, hasPrevious: store.heroIndex > 0) { store.send(.heroTurned($0)) }
                                 .padding(.bottom, 90)
                         }
                         .overlay(alignment: .bottom) {
@@ -60,7 +60,10 @@ struct HomeView: View {
                     if let slide {
                         HeroArt(art: art, topInset: topInset)
                             .id(slide.id)
-                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+                            .transition(.asymmetric(
+                                insertion: .move(edge: store.isHeroBack ? .leading : .trailing),
+                                removal: .move(edge: store.isHeroBack ? .trailing : .leading)
+                            ).combined(with: .opacity))
                     }
                 }
             }
@@ -148,8 +151,16 @@ private struct HeroDots: View {
 /// The trend on show: its name and facts over its art, which the page draws behind everything.
 private struct HeroBanner: View {
     let slide: HomeFeature.HeroSlide
-    let next: (() -> Void)?
+    let hasNext: Bool
+    let hasPrevious: Bool
+    /// 1: to the next slide, -1: to the one before.
+    let turn: (Int) -> Void
 
+    /// `before` and `after` stand at the ends of the buttons, unseen: a move past the last button turns the banner. Before the
+    /// first slide there's none, and the way left goes to the menu.
+    private enum Spot { case before, watch, about, after }
+
+    @FocusState private var focus: Spot?
     @Environment(\.openRoute) private var openRoute
 
     private var movie: MovieSimple {
@@ -169,16 +180,50 @@ private struct HeroBanner: View {
                     ))
             }
             HStack(spacing: 24) {
+                if hasPrevious { end(.before).padding(.trailing, -26) }
                 Button {
                     openRoute(.watch(movie))
                 } label: {
                     Label("Смотреть", systemImage: "play.fill").bold()
                 }
                 .buttonBorderShape(.capsule)
-                icon("Подробнее", "info") { openRoute(.details(movie)) }
-                if let next { icon("Следующий", "chevron.right", action: next) }
+                .focused($focus, equals: .watch)
+                Button {
+                    openRoute(.details(movie))
+                } label: {
+                    Label("Подробнее", systemImage: "info").labelStyle(.iconOnly)
+                }
+                .buttonBorderShape(.circle)
+                .focused($focus, equals: .about)
+                if hasNext {
+                    // Only a sign that there's more to the right.
+                    Image(systemName: "chevron.right")
+                        .font(.callout.bold())
+                        .accessibilityHidden(true)
+                    end(.after)
+                }
+            }
+            .onChange(of: focus) { old, new in
+                switch new {
+                case .before:
+                    focus = .watch
+                    if old == .watch { turn(-1) }
+                case .after:
+                    // Back on the button it came from: one more move turns to the next.
+                    focus = .about
+                    if old == .about { turn(1) }
+                default: break
+                }
             }
         }
+    }
+
+    private func end(_ spot: Spot) -> some View {
+        Color.clear
+            .frame(width: 2, height: 60)
+            .focusable()
+            .focused($focus, equals: spot)
+            .accessibilityHidden(true)
     }
 
     private var words: some View {
@@ -196,12 +241,5 @@ private struct HeroBanner: View {
                 .lineLimit(3)
                 .frame(maxWidth: 700, alignment: .leading)
         }
-    }
-
-    private func icon(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol).labelStyle(.iconOnly)
-        }
-        .buttonBorderShape(.circle)
     }
 }

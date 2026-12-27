@@ -12,6 +12,8 @@ struct HomeFeature {
         /// shown at a time, the next every 10 s.
         var hero: [MovieDetailed] = []
         var heroIndex = 0
+        /// It was last turned back: the slides move the other way.
+        var isHeroBack = false
         /// None of the banner's pages came (signed out, and the site hides those pages from guests): no banner then.
         var heroFailed = false
         /// The banner is off screen: it doesn't turn (nobody sees it).
@@ -37,8 +39,9 @@ struct HomeFeature {
         case categoryLoaded(Categories, isInitial: Bool, Result<[MovieSimple], any Error>)
         case heroLoaded([MovieDetailed])
         case heroTick
-        /// «Следующий» on the banner.
-        case heroNext
+        /// Turned with the remote: 1 to the next slide, -1 to the one before.
+        case heroTurned(Int)
+        case heroMoved(Int)
         case heroVisible(Bool)
         case delegate(Delegate)
 
@@ -118,19 +121,20 @@ struct HomeFeature {
                 return !visible || state.slides.count < 2 ? .cancel(id: CancelID.heroTimer) : heroTimer()
 
             case .heroTick:
-                guard !state.slides.isEmpty, !state.heroHidden else { return .none }
+                guard !state.heroHidden else { return .none }
 
-                state.heroIndex = (state.heroIndex + 1) % state.slides.count
+                return turn(by: 1, &state)
+
+            case let .heroTurned(step):
+                // Its turn starts now.
+                return .merge(turn(by: step, &state), state.slides.count > 1 ? heroTimer() : .none)
+
+            case let .heroMoved(step):
+                guard !state.slides.isEmpty else { return .none }
+
+                state.heroIndex = (state.heroIndex + step + state.slides.count) % state.slides.count
 
                 return .none
-
-            case .heroNext:
-                guard state.slides.count > 1 else { return .none }
-
-                state.heroIndex = (state.heroIndex + 1) % state.slides.count
-
-                // Its turn starts now.
-                return heroTimer()
 
             case .delegate:
                 return .none
@@ -189,10 +193,23 @@ struct HomeFeature {
         .cancellable(id: CancelID.hero, cancelInFlight: true)
     }
 
+    private func turn(by step: Int, _ state: inout State) -> Effect<Action> {
+        guard state.slides.count > 1 else { return .none }
+
+        let turns = state.isHeroBack != (step < 0)
+        state.isHeroBack = step < 0
+
+        return .run { send in
+            // The slide on screen first learns which way to leave.
+            if turns { try await clock.sleep(for: .milliseconds(50)) }
+            await send(.heroMoved(step), animation: .easeInOut(duration: 0.7))
+        }
+    }
+
     private func heroTimer() -> Effect<Action> {
         .run { send in
             for await _ in clock.timer(interval: .seconds(Self.heroTurn)) {
-                await send(.heroTick, animation: .easeInOut(duration: 0.7))
+                await send(.heroTick)
             }
         }
         .cancellable(id: CancelID.heroTimer, cancelInFlight: true)
