@@ -45,6 +45,7 @@ struct WatchOptionsView: View {
                 }
             }
             .font(.callout)
+            .buttonBorderShape(.capsule)
             .focusSection()
 
             if store.details?.series != nil {
@@ -85,12 +86,13 @@ struct WatchOptionsView: View {
         }
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 30) {
+                LazyHStack(spacing: Metrics.gap) {
                     ForEach(season.episodes) { episode in
                         let isWatched = store.state.isWatched(season, episode)
                         EpisodeTile(
                             episode: episode,
                             name: schedule.entry(season: season.seasonId, episode: episode.episodeId)?.name,
+                            date: schedule.entry(season: season.seasonId, episode: episode.episodeId)?.date,
                             isCurrent: episode == store.selectedEpisode,
                             isWatched: isWatched,
                             progress: store.state.progress(season, episode)
@@ -116,21 +118,24 @@ struct WatchOptionsView: View {
     }
 }
 
-/// An episode: its number and name, ticked once watched, with a bar for how far you got.
+/// An episode, four to a row as in the TV app: its number, name and day, ticked once watched, with a bar for how far you got.
 struct EpisodeTile: View {
     let episode: MovieEpisode
     let name: String?
+    var date: String?
     let isCurrent: Bool
     let isWatched: Bool
     let progress: Double?
     let play: () -> Void
 
+    private static let size = CGSize(width: 400, height: 225)
+
     var body: some View {
         Button(action: play) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(verbatim: HistoryText.numbered(episode.episodeId, "серия"))
-                        .font(.callout.weight(.semibold))
+                        .font(.headline)
                     Spacer()
                     if isWatched {
                         Image(systemName: "checkmark.circle.fill")
@@ -141,16 +146,24 @@ struct EpisodeTile: View {
                     }
                 }
                 Text(verbatim: name ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
                     .lineLimit(2)
                 Spacer(minLength: 0)
+                if let date, !date.isEmpty {
+                    Text(verbatim: date)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 if let progress { ProgressView(value: progress).tint(Color(.accent)) }
             }
-            .frame(width: 300, height: 130, alignment: .topLeading)
-            .padding(24)
+            .padding(28)
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
             .opacity(isWatched && !isCurrent ? 0.6 : 1)
+            .background(.white.opacity(0.12))
+            .clipShape(.rect(cornerRadius: 32))
+            .hoverEffect(.highlight)
         }
-        .buttonStyle(.card)
+        .buttonStyle(.borderless)
     }
 }

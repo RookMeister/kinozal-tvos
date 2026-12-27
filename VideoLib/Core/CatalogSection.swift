@@ -1,6 +1,6 @@
 import Foundation
 
-/// КиноЗал: the kinds of title under «Каталог» in the sidebar.
+/// КиноЗал: the kinds of title in «Каталог».
 enum CatalogSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case films
     case series

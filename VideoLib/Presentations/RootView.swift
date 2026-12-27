@@ -145,16 +145,14 @@ struct RootView: View {
         TabView(selection: $store.selectedTab) {
             tab(.search)
             tab(.home)
+            tab(.catalog)
+            tab(.collections)
             TabSection("Моё") {
                 tab(.watchingLater)
                 tab(.newEpisodes)
                 tab(.upcoming)
                 tab(.bookmarks)
                 tab(.history)
-            }
-            TabSection("Каталог") {
-                ForEach(CatalogSection.allCases) { tab(.catalog($0)) }
-                tab(.collections)
             }
             tab(.settings)
         }
@@ -187,8 +185,8 @@ struct RootView: View {
             HomeView(store: store.scope(state: \.home, action: \.home), library: store.scope(state: \.watchingLater, action: \.watchingLater))
         case .search:
             SearchView(store: store.scope(state: \.search, action: \.search))
-        case let .catalog(section):
-            CatalogView(store: store.scope(state: \.catalog, action: \.catalog), section: section)
+        case .catalog:
+            CatalogView(store: store.scope(state: \.catalog, action: \.catalog))
         case .collections:
             CollectionsView(store: store.scope(state: \.collections, action: \.collections))
         case .watchingLater:

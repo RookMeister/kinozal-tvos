@@ -93,7 +93,7 @@ private struct PlayerScreen: UIViewControllerRepresentable {
             let episodes = UIHostingController(rootView: PlayerEpisodesView(model: model))
             episodes.title = "Серии"
             episodes.view.backgroundColor = .clear
-            episodes.preferredContentSize = CGSize(width: 0, height: 320)
+            episodes.preferredContentSize = CGSize(width: 0, height: 370)
             controller.customInfoViewControllers = [episodes]
         }
         return controller

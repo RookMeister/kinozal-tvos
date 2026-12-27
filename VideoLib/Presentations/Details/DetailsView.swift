@@ -138,7 +138,7 @@ private struct DetailsActions: View {
                         store.send(.selection(.setTitleWatched(!isWatched)))
                     } label: {
                         Label(isWatched ? "Просмотрено" : "Отметить просмотренным", systemImage: isWatched ? "checkmark.circle.fill" : "checkmark.circle")
-                            .labelStyle(.iconOnly)
+                            .roundIcon()
                     }
                     .buttonBorderShape(.circle)
                 }
@@ -179,7 +179,7 @@ private struct DetailsActions: View {
                     store.send(.watchTapped(startOver: true))
                 } label: {
                     Label("С начала", systemImage: "arrow.counterclockwise")
-                        .labelStyle(.iconOnly)
+                        .roundIcon()
                 }
                 .buttonBorderShape(.circle)
             }
@@ -215,9 +215,16 @@ private struct DetailsActions: View {
             }
         } label: {
             Label(store.isBookmarked ? "В закладках" : "В закладки", systemImage: store.isBookmarked ? "bookmark.fill" : "bookmark")
-                .labelStyle(.iconOnly)
+                .roundIcon()
         }
         .buttonBorderShape(.circle)
+    }
+}
+
+private extension View {
+    /// The symbols differ in size, the round buttons with them don't.
+    func roundIcon() -> some View {
+        labelStyle(.iconOnly).frame(width: 40, height: 40)
     }
 }
 
@@ -231,7 +238,7 @@ private struct AboutButton: View {
         Button {
             isShown = true
         } label: {
-            Label("О фильме", systemImage: "info").labelStyle(.iconOnly)
+            Label("О фильме", systemImage: "info").roundIcon()
         }
         .buttonBorderShape(.circle)
         .fullScreenCover(isPresented: $isShown) {
@@ -289,12 +296,11 @@ private struct DetailsShelves: View {
                 .disabled(part.current || part.franchiseId == nil)
             }
         }
-        people("Режиссёры", details.producer)
-        people("В ролях", details.actors)
         if !details.watchAlsoMovies.isEmpty {
             ShelfRow(title: "Похожее", items: details.watchAlsoMovies) { PosterCard(movie: $0) }
         }
-        links
+        people("Режиссёры", details.producer)
+        people("В ролях", details.actors)
     }
 
     @ViewBuilder
@@ -315,35 +321,6 @@ private struct DetailsShelves: View {
                 .buttonStyle(.borderless)
                 .buttonBorderShape(.circle)
             }
-        }
-    }
-
-    /// Its genres, countries, lists and collections.
-    @ViewBuilder
-    private var links: some View {
-        if !related.isEmpty {
-            ShelfRow(title: "Ещё такое", items: related) { item in
-                Button(item.name) { openRoute(item.id) }
-            }
-        }
-    }
-
-    private var related: [Related] {
-        var related: [Related] = []
-        for genre in details.genres ?? [] { related.append(Related(genre)) }
-        for country in details.countries ?? [] { related.append(Related(country)) }
-        for list in details.lists ?? [] { related.append(Related(list)) }
-        for collection in details.collections ?? [] { related.append(Related(collection)) }
-        return related
-    }
-
-    private struct Related: Identifiable {
-        let id: Destinations
-        let name: String
-
-        init(_ item: some Named) {
-            id = .fromNamed(item)
-            name = item.name
         }
     }
 }
