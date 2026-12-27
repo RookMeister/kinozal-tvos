@@ -39,10 +39,13 @@ struct ArtBackdrop: View {
 
 /// The sharp picture at the right of the page, melting away towards the text.
 struct ArtPicture: View {
+    static let size = CGSize(width: 860, height: 1140)
+
     let art: String?
+    var fade: Double? = 0.6
 
     var body: some View {
-        SiteImage(url: art, size: CGSize(width: 860, height: 1140), alignment: .top, placeholder: .clear, fade: 0.6)
+        SiteImage(url: art, size: Self.size, alignment: .top, placeholder: .clear, fade: fade)
             .mask {
                 LinearGradient(stops: [
                     .init(color: .clear, location: 0),

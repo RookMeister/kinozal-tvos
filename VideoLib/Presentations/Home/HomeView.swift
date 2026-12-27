@@ -61,8 +61,9 @@ struct HomeView: View {
                         HeroArt(art: art, topInset: topInset)
                             .id(slide.id)
                             .transition(.asymmetric(
-                                insertion: .move(edge: store.isHeroBack ? .leading : .trailing),
-                                removal: .move(edge: store.isHeroBack ? .trailing : .leading)
+                                // By the picture's own width: the next one follows right behind.
+                                insertion: .offset(x: store.isHeroBack ? -ArtPicture.size.width : ArtPicture.size.width),
+                                removal: .offset(x: store.isHeroBack ? ArtPicture.size.width : -ArtPicture.size.width)
                             ).combined(with: .opacity))
                     }
                 }
@@ -92,7 +93,8 @@ private struct HeroArt: View {
         // From edge to edge of the screen, past the page's own margins.
         GeometryReader { page in
             let edge = page.frame(in: .global).minX
-            ArtPicture(art: art)
+            // At once: it's moving in already.
+            ArtPicture(art: art, fade: nil)
                 // Down to the foot of the screen, so that it's plain to see how the banner leaves.
                 .mask {
                     LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
@@ -160,6 +162,8 @@ private struct HeroBanner: View {
     /// first slide there's none, and the way left goes to the menu.
     private enum Spot { case before, watch, about, after }
 
+    private static let endWidth: CGFloat = 2
+
     @FocusState private var focus: Spot?
     @Environment(\.openRoute) private var openRoute
 
@@ -180,14 +184,18 @@ private struct HeroBanner: View {
                     ))
             }
             HStack(spacing: 24) {
-                if hasPrevious { end(.before).padding(.trailing, -26) }
-                Button {
-                    openRoute(.watch(movie))
-                } label: {
-                    Label("Смотреть", systemImage: "play.fill").bold()
+                HStack(spacing: 0) {
+                    if hasPrevious { end(.before) }
+                    Button {
+                        openRoute(.watch(movie))
+                    } label: {
+                        Label("Смотреть", systemImage: "play.fill").bold()
+                    }
+                    .buttonBorderShape(.capsule)
+                    .focused($focus, equals: .watch)
                 }
-                .buttonBorderShape(.capsule)
-                .focused($focus, equals: .watch)
+                // Under the words on every slide, with the unseen end before it or not.
+                .padding(.leading, hasPrevious ? -Self.endWidth : 0)
                 Button {
                     openRoute(.details(movie))
                 } label: {
@@ -220,7 +228,7 @@ private struct HeroBanner: View {
 
     private func end(_ spot: Spot) -> some View {
         Color.clear
-            .frame(width: 2, height: 60)
+            .frame(width: Self.endWidth, height: 60)
             .focusable()
             .focused($focus, equals: spot)
             .accessibilityHidden(true)
