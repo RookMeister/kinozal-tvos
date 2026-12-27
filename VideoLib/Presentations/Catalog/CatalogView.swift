@@ -1,16 +1,22 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// A section of the catalogue: its genres and «лучшие» by genre and year, then all its titles.
+/// The catalogue: the kind of title, its genres and «лучшие» by genre and year, then all its titles.
 struct CatalogView: View {
-    let store: StoreOf<CatalogFeature>
-    let section: CatalogSection
+    @Bindable var store: StoreOf<CatalogFeature>
 
     var body: some View {
+        let section = store.section
         if let page = store.scope(state: \.pages[id: section], action: \.pages[id: section]) {
             ListView(store: page.scope(state: \.list, action: \.list)) {
+                Picker("Раздел", selection: $store.section.sending(\.sectionChosen)) {
+                    ForEach(CatalogSection.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.menu)
                 if let type = store.state.type(for: section) { GenresMenu(type: type) }
             }
+            // Another kind opens from its top.
+            .id(section)
             .onAppear { store.send(.onAppear) }
         }
     }

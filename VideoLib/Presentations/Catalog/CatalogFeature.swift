@@ -1,12 +1,14 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// «Каталог» in the sidebar: a page for each kind of title, kept while the app runs, and the site's genres and
+/// «Каталог»: a page for each kind of title, kept while the app runs, and the site's genres and
 /// «лучшие» for all of them (one request).
 @Reducer
 struct CatalogFeature {
     @ObservableState
     struct State: Equatable {
+        /// The kind of title shown.
+        var section = CatalogSection.films
         var pages = IdentifiedArray(uniqueElements: CatalogSection.allCases.map(CatalogPageFeature.State.init))
         var types: DataState<[MovieType]> = .idle
 
@@ -18,6 +20,7 @@ struct CatalogFeature {
 
     enum Action {
         case onAppear
+        case sectionChosen(CatalogSection)
         case typesLoaded(Result<[MovieType], any Error>)
         case pages(IdentifiedActionOf<CatalogPageFeature>)
     }
@@ -34,6 +37,11 @@ struct CatalogFeature {
                 guard state.types.needsLoad else { return .none }
 
                 return loadTypes(&state)
+
+            case let .sectionChosen(section):
+                state.section = section
+
+                return .none
 
             case let .typesLoaded(.success(types)):
                 state.types = .data(types)

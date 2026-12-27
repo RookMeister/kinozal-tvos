@@ -2,8 +2,8 @@ import SwiftUI
 
 enum Tabs: Hashable, Identifiable {
     case home
-    /// A section under «Каталог».
-    case catalog(CatalogSection)
+    /// Films, series and the rest: which, is chosen on its page (see `CatalogSection`).
+    case catalog
     case collections
     case search
     case watchingLater
@@ -19,7 +19,7 @@ enum Tabs: Hashable, Identifiable {
         switch self {
         case .home: "Главная"
         case .search: "Поиск"
-        case let .catalog(section): section.title
+        case .catalog: "Каталог"
         case .collections: "Подборки"
         case .watchingLater: "Досмотреть"
         case .bookmarks: "Закладки"
@@ -36,8 +36,8 @@ enum Tabs: Hashable, Identifiable {
             "house"
         case .search:
             "magnifyingglass"
-        case let .catalog(section):
-            section.symbol
+        case .catalog:
+            "square.grid.2x2"
         case .collections:
             "film.stack"
         case .watchingLater:
