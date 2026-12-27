@@ -975,10 +975,17 @@ let previewMovie = PreviewMovie(width: 321, height: 180)!
 expect([previewMovie.width, previewMovie.height], [320, 180], "previews: even sizes")
 expect(previewMovie.header?.codec.hasPrefix("avc1."), true, "previews: the codec")
 let previewHeader = previewMovie.header!.data
+/// Where a fragment says it's on, milliseconds: its `tfdt` box, 64 bits after the version and flags.
+func fragmentTime(_ data: Data) -> Int? {
+    data.range(of: Data("tfdt".utf8)).map { data[$0.upperBound...].dropFirst(4).prefix(8).reduce(0) { $0 << 8 | Int($1) } }
+}
 // Asked for in any order, each stands on its own.
 for (number, start) in [(3, 30000), (0, 0), (1, 10000)] {
     let file = FileManager.default.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).mp4")
-    try! (previewHeader + previewMovie.fragment(nil, number: number, start: start, duration: 10000)!).write(to: file)
+    let fragment = previewMovie.fragment(nil, number: number, start: start, duration: 10000)!
+    // The reader counts a lone fragment from zero, HLS from here.
+    expect(fragmentTime(fragment), start, "previews: its time")
+    try! (previewHeader + fragment).write(to: file)
     let asset = AVURLAsset(url: file)
     let track = asset.tracks(withMediaType: .video).first
     expect(track?.naturalSize, CGSize(width: 320, height: 180), "previews: a picture's size")
@@ -988,12 +995,28 @@ for (number, start) in [(3, 30000), (0, 0), (1, 10000)] {
         reader.startReading()
         let sample = output.copyNextSampleBuffer()
         expect(sample.flatMap(CMSampleBufferGetImageBuffer) != nil, true, "previews: a picture is decoded")
-        expect(sample.map { CMSampleBufferGetPresentationTimeStamp($0).seconds }, Double(start) / 1000, "previews: its time")
     } else {
         expect(false, true, "previews: opens")
     }
     try? FileManager.default.removeItem(at: file)
 }
+// One after another, each at its own time.
+let previewsFile = FileManager.default.temporaryDirectory.appending(path: "previews-\(UUID().uuidString).mp4")
+try! (0 ..< 3).reduce(previewHeader) { $0 + previewMovie.fragment(nil, number: $1, start: $1 * 10000, duration: 10000)! }.write(to: previewsFile)
+let previewsAsset = AVURLAsset(url: previewsFile)
+if let track = previewsAsset.tracks(withMediaType: .video).first, let reader = try? AVAssetReader(asset: previewsAsset) {
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    reader.add(output)
+    reader.startReading()
+    var times: [Double] = []
+    while let sample = output.copyNextSampleBuffer() {
+        if CMSampleBufferGetNumSamples(sample) > 0 { times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds) }
+    }
+    expect(times, [0, 10, 20], "previews: the times in a row")
+} else {
+    expect(false, true, "previews: a row opens")
+}
+try? FileManager.default.removeItem(at: previewsFile)
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
