@@ -11,6 +11,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>TopShelfKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.kinozal.tv.shelf</string>
 	<key>YandexClientID</key>
 	<string>$(YANDEX_CLIENT_ID)</string>
 	<key>NSAppTransportSecurity</key>

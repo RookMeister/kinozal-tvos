@@ -14,7 +14,7 @@ OUT="build/check"
 LOG="$OUT/check.log"
 
 fingerprint() {
-  find VideoLib TopShelf KinoZal.entitlements VideoLib.xcodeproj/project.pbxproj \
+  find VideoLib TopShelf TopShelf.entitlements KinoZal.entitlements VideoLib.xcodeproj/project.pbxproj \
     VideoLib.xcodeproj/project.xcworkspace/xcshareddata scripts/tests \
     -type f ! -name .DS_Store ! -path '*/.build/*' -exec shasum {} + | LC_ALL=C sort | shasum | cut -d' ' -f1
 }

@@ -7,6 +7,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>TopShelfKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.kinozal.tv.shelf</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
