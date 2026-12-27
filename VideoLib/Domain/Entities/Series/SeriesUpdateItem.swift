@@ -8,9 +8,13 @@ struct SeriesUpdateItem: Identifiable, Hashable {
     let chosenVoiceActing: String
     let isChosenVoiceActingPremium: Bool
     let tracked: Bool
-    let id: UUID
+    /// Which one of the lines alike in everything on its day.
+    var copy = 0
 
-    init(seriesId: String, seriesName: String, season: String, releasedEpisode: String, chosenVoiceActing: String, isChosenVoiceActingPremium: Bool, tracked: Bool, id: UUID = .init()) {
+    /// The same after the feed is read anew, so that a list already shown stays in its place.
+    var id: String { [seriesId, season, releasedEpisode, chosenVoiceActing, String(copy)].joined(separator: "|") }
+
+    init(seriesId: String, seriesName: String, season: String, releasedEpisode: String, chosenVoiceActing: String, isChosenVoiceActingPremium: Bool, tracked: Bool) {
         self.seriesId = seriesId
         self.seriesName = seriesName
         self.season = season
@@ -18,7 +22,6 @@ struct SeriesUpdateItem: Identifiable, Hashable {
         self.chosenVoiceActing = chosenVoiceActing
         self.isChosenVoiceActingPremium = isChosenVoiceActingPremium
         self.tracked = tracked
-        self.id = id
     }
 }
 

@@ -29,10 +29,11 @@ class AccountParser {
             .compactMap { group in
                 let date = try group.getSeriesUpdateGroupDate()
 
+                var copies: [String: Int] = [:]
                 let items = try group
                     .getSeriesUpdateItems()
                     .map { item in
-                        try SeriesUpdateItem(
+                        var update = try SeriesUpdateItem(
                             seriesId: item.getSeriesUpdateId(),
                             seriesName: item.getSeriesUpdateName(),
                             season: item.getSeriesUpdateSeason(),
@@ -41,6 +42,9 @@ class AccountParser {
                             isChosenVoiceActingPremium: item.isSeriesUpdateVoiceActingPremium(),
                             tracked: item.hasClass("tracked"),
                         )
+                        copies[update.id, default: -1] += 1
+                        update.copy = copies[update.id, default: 0]
+                        return update
                     }
 
                 if !items.isEmpty {

@@ -34,7 +34,7 @@ struct SeriesUpdatesFeature {
             guard onlyMine else { return groups }
             return groups.compactMap { group in
                 let mine = group.releasedEpisodes.filter(isMine)
-                return mine.isEmpty ? nil : SeriesUpdateGroup(date: group.date, releasedEpisodes: mine, id: group.id)
+                return mine.isEmpty ? nil : SeriesUpdateGroup(date: group.date, releasedEpisodes: mine)
             }
         }
     }

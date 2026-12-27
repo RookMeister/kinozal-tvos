@@ -664,24 +664,28 @@ enum ParsingTests {
         func item(_ voice: String, tracked: Bool) -> String {
             "<li class=\"b-seriesupdate__block_list_item\(tracked ? " tracked" : "")\"><div class=\"cell cell-1\"><a class=\"b-seriesupdate__block_list_link\" href=\"/series/comedy/102-vtoroy.html\">Второй</a> <span class=\"season\">(2 сезон)</span></div><div class=\"cell cell-2\">5 серия\(voice)</div></li>"
         }
-        let groups = try AccountParser.parseSeriesUpdates(from: page("""
+        let feed = page("""
         <div class="b-seriesupdate__block"><div class="b-seriesupdate__block_date">Сегодня, 5 мая <a class="act">Свернуть</a></div><ul>
           \(item(" <i>(Дубляж)</i>", tracked: true))
           \(item(" <i>(Другая студия) <span class=\"b-content__inline_item-prem-label\"></span></i>", tracked: false))
           \(item("", tracked: false))
+          \(item("", tracked: true))
         </ul></div>
         <div class="b-seriesupdate__block"><div class="b-seriesupdate__block_date">Вчера</div><ul></ul></div>
-        """))
+        """)
+        let groups = try AccountParser.parseSeriesUpdates(from: feed)
         expect(groups.map(\.date), ["Сегодня, 5 мая"], "updates: the day without its button, empty days left out")
         let items = groups.first?.releasedEpisodes ?? []
-        expect(items.map(\.seriesId), Array(repeating: "series/comedy/102-vtoroy.html", count: 3), "updates: ids")
-        expect(items.map(\.seriesName), Array(repeating: "Второй", count: 3), "updates: names")
-        expect(items.map(\.season), Array(repeating: "(2 сезон)", count: 3), "updates: season")
-        expect(items.map { $0.releasedEpisode.trimmingCharacters(in: .whitespaces) }, Array(repeating: "5 серия", count: 3), "updates: episode without the voice acting")
-        expect(items.map(\.chosenVoiceActing), ["(Дубляж)", "(Другая студия)", ""], "updates: voice acting")
-        expect(items.map(\.isChosenVoiceActingPremium), [false, true, false], "updates: paid voice acting")
-        expect(items.map(\.tracked), [true, false, false], "updates: followed")
+        expect(items.map(\.seriesId), Array(repeating: "series/comedy/102-vtoroy.html", count: 4), "updates: ids")
+        expect(items.map(\.seriesName), Array(repeating: "Второй", count: 4), "updates: names")
+        expect(items.map(\.season), Array(repeating: "(2 сезон)", count: 4), "updates: season")
+        expect(items.map { $0.releasedEpisode.trimmingCharacters(in: .whitespaces) }, Array(repeating: "5 серия", count: 4), "updates: episode without the voice acting")
+        expect(items.map(\.chosenVoiceActing), ["(Дубляж)", "(Другая студия)", "", ""], "updates: voice acting")
+        expect(items.map(\.isChosenVoiceActingPremium), [false, true, false, false], "updates: paid voice acting")
+        expect(items.map(\.tracked), [true, false, false, true], "updates: followed")
         expect(items.first?.place, EpisodePlace(season: 2, episode: 5), "updates: the place by number")
+        expect(Set(items.map(\.id)).count, 4, "updates: lines alike are told apart")
+        expect(try AccountParser.parseSeriesUpdates(from: feed), groups, "updates: read again, nothing changes")
     }
 
     static func account() throws {
