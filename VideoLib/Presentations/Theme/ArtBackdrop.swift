@@ -9,15 +9,16 @@ struct ArtBackdrop: View {
     var isBelowFold = false
 
     var body: some View {
-        ZStack(alignment: .trailing) {
+        ZStack(alignment: .topTrailing) {
             Color.black
-            SiteImage(url: colors ?? art, size: CGSize(width: 192, height: 108))
+            SiteImage(url: colors ?? art, fallback: art, size: CGSize(width: 192, height: 108), placeholder: .clear)
                 // Blurred while small: the same look for a hundredth of the work.
                 .blur(radius: 14, opaque: true)
-                .scaleEffect(10)
+                // A little past the edges: inside the tabs the page is taller than the screen.
+                .scaleEffect(11.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(0.55)
-            SiteImage(url: art, size: CGSize(width: 860, height: 1080), alignment: .top, placeholder: .clear)
+            SiteImage(url: art, size: CGSize(width: 860, height: 1140), alignment: .top, placeholder: .clear)
                 .mask {
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0),
@@ -54,5 +55,18 @@ struct ArtHeader<Content: View>: View {
             // The whole width takes the focus coming up from the shelves, and hands it to a button.
             .focusSection()
             .onScrollVisibilityChange(visible)
+    }
+}
+
+/// The year, the countries, the genres, the ratings: in one line, a little smaller when it's long.
+struct FactsLine: View {
+    let details: MovieDetailed
+
+    var body: some View {
+        Text(verbatim: details.factsLine)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 }

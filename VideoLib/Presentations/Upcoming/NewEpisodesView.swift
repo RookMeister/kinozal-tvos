@@ -13,7 +13,7 @@ struct NewEpisodesView: View {
         } content: { groups in
             let groups = store.state.visibleGroups(groups)
             MediaList {
-                Toggle("Только мои сериалы", isOn: $store.onlyMine.sending(\.onlyMineChanged))
+                SwitchRow(title: "Только мои сериалы", isOn: $store.onlyMine.sending(\.onlyMineChanged))
                 if groups.isEmpty { EmptyMessage(text: "Новых серий нет", symbol: "bell") }
                 ForEach(groups) { group in
                     MediaListHeading(text: group.date)
@@ -26,9 +26,12 @@ struct NewEpisodesView: View {
 
     private func row(_ item: SeriesUpdateItem) -> some View {
         let isWatched = store.state.isWatched(item)
+        // «(HDrezka Studio (18+))» without the outer brackets keeps the inner pair.
+        var voice = item.chosenVoiceActing.withoutBrackets
+        if voice.contains("("), !voice.contains(")") { voice += ")" }
         return MediaRow(
             title: item.seriesName,
-            detail: [item.season.withoutBrackets, item.releasedEpisode, item.chosenVoiceActing.withoutBrackets].filter { !$0.isEmpty }.joined(separator: " · ")
+            detail: [item.season.withoutBrackets, item.releasedEpisode.trim(), voice].filter { !$0.isEmpty }.joined(separator: " · ")
         ) {
             openRoute(.details(MovieSimple(movieId: item.seriesId, name: item.seriesName)))
         } trailing: {

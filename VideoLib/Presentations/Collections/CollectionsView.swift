@@ -25,6 +25,7 @@ struct CollectionsView: View {
                             Text(verbatim: collection.count.map { "\(collection.name) · \($0)" } ?? collection.name)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(2)
+                                .multilineTextAlignment(.center)
                                 .frame(width: Self.picture.width)
                         }
                         .buttonStyle(.borderless)
@@ -33,6 +34,8 @@ struct CollectionsView: View {
                         }
                     }
                 }
+                // Clear of the section's name at the top left.
+                .padding(.top, 50)
             }
             .scrollClipDisabled()
         }

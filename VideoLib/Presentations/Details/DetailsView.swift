@@ -27,7 +27,7 @@ struct DetailsView: View {
             let details = store.details.data
             ArtBackdrop(
                 art: details.map { $0.hposter.isEmpty ? $0.poster : $0.hposter },
-                colors: store.poster ?? details?.poster,
+                colors: details?.poster ?? store.poster,
                 isBelowFold: isBelowFold
             )
         }
@@ -52,9 +52,7 @@ struct DetailsView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            Text(verbatim: details.factsLine)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+            FactsLine(details: details)
             DetailsActions(store: store, details: details)
                 .padding(.vertical, 12)
             // Under the buttons: the page opens with the focus on the first thing in it, and that's «Смотреть».
@@ -205,6 +203,7 @@ private struct DescriptionButton: View {
                 // Scrolled by the remote only when something in it takes the focus.
                 .focusable()
             }
+            .coverBackground()
         }
     }
 

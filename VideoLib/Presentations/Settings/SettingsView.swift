@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var isRetrying = false
     @State private var isAddressShown = false
     @State private var isTokenShown = false
+    @State private var isQualityShown = false
     @State private var hasToken = MyShowsToken.isSet
 
     var body: some View {
@@ -44,12 +45,14 @@ struct SettingsView: View {
                 }
 
                 Section("Просмотр") {
-                    Picker("Качество", selection: $quality) {
-                        ForEach(DefaultQuality.allCases.filter { $0 != .ask }) { Text($0.localizedKey).tag($0) }
+                    // Not a picker: its page doesn't open on a stack that takes only the app's pages, and its menu
+                    // hides the name.
+                    Button {
+                        isQualityShown = true
+                    } label: {
+                        LabeledContent("Качество") { Text(quality.localizedKey) }
                     }
-                    // A form's own style opens the choices as a page, on a stack that takes only the app's pages.
-                    .pickerStyle(.menu)
-                    Toggle("Включать следующую серию", isOn: $autoNextEpisode)
+                    SwitchRow(title: "Включать следующую серию", isOn: $autoNextEpisode)
                 }
 
                 MyShowsSettings(hasToken: $hasToken) { isTokenShown = true }
@@ -58,6 +61,9 @@ struct SettingsView: View {
             .frame(width: 960)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .fullScreenCover(isPresented: $isQualityShown) {
+            QualityPage(quality: $quality)
+        }
         .fullScreenCover(isPresented: $isAddressShown) {
             EntryPage(title: "Адрес сайта", symbol: "globe") { SiteAddressForm() }
         }
@@ -109,5 +115,40 @@ struct SettingsView: View {
         guard let new = try? await accountRepository.getProfile(), Defaults[.isLoggedIn] else { return }
         profile = new
         profileCheckedAt = .now
+    }
+}
+
+/// The quality a video starts in, the chosen one ticked.
+private struct QualityPage: View {
+    @Binding var quality: DefaultQuality
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focus: DefaultQuality?
+
+    var body: some View {
+        VStack(spacing: 40) {
+            Text("Качество")
+                .font(.title2.bold())
+            VStack(spacing: 16) {
+                ForEach(DefaultQuality.allCases.filter { $0 != .ask }) { choice in
+                    Button {
+                        quality = choice
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(choice.localizedKey)
+                            Spacer()
+                            if choice == quality { Image(systemName: "checkmark") }
+                        }
+                    }
+                    .focused($focus, equals: choice)
+                    .accessibilityAddTraits(choice == quality ? .isSelected : [])
+                }
+            }
+            .frame(width: 760)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .coverBackground()
+        .defaultFocus($focus, quality)
     }
 }

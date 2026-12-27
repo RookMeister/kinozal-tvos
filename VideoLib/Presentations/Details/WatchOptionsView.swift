@@ -145,7 +145,7 @@ struct EpisodeTile: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
-                if let progress { ProgressView(value: progress) }
+                if let progress { ProgressView(value: progress).tint(Color(.accent)) }
             }
             .frame(width: 300, height: 130, alignment: .topLeading)
             .padding(24)

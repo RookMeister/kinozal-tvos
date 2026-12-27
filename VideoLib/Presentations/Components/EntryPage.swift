@@ -13,7 +13,7 @@ struct EntryPage<Fields: View>: View {
                 Image(systemName: symbol)
                     .font(.system(size: 80))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(Color(.accent))
                     .accessibilityHidden(true)
                 Text(verbatim: title)
                     .font(.title2.bold())
@@ -29,6 +29,14 @@ struct EntryPage<Fields: View>: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: 1000)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .coverBackground()
+    }
+}
+
+extension View {
+    /// Behind a page that covers another: tvOS leaves such a page see-through.
+    func coverBackground() -> some View {
+        background { Color(white: 0.11).ignoresSafeArea() }
     }
 }
 

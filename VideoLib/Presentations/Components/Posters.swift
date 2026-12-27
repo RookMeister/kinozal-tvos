@@ -16,6 +16,8 @@ extension EnvironmentValues {
     @Entry var openRoute = OpenRoute(id: nil) { _ in }
 }
 
+/// The app's orange, `Color(.accent)`, is for bars and symbols. It isn't the project's accent colour: that would paint every
+/// button's words, and in the system's dialogs make the chosen line unreadable.
 enum Metrics {
     /// Seven in a row: the site's thumbnails are small, and any larger they look soft.
     static let poster = CGSize(width: 216, height: 324)
@@ -69,6 +71,7 @@ struct PosterCard: View {
                 .overlay(alignment: .bottom) {
                     if let progress {
                         ProgressView(value: progress)
+                            .tint(Color(.accent))
                             .padding(12)
                             .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
                     }

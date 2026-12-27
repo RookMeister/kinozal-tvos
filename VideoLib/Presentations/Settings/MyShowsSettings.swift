@@ -12,8 +12,8 @@ struct MyShowsSettings: View {
     var body: some View {
         Section {
             if hasToken {
-                Toggle("Отмечать просмотренное из плеера", isOn: $scrobble)
-                Toggle("Кнопка «Отметить просмотренным» отмечает и там", isOn: $markButton)
+                SwitchRow(title: "Отмечать просмотренное из плеера", isOn: $scrobble)
+                SwitchRow(title: "Кнопка «Отметить просмотренным» отмечает и там", isOn: $markButton)
                 Button("Отключить MyShows", role: .destructive) {
                     MyShowsToken.delete()
                     hasToken = false
