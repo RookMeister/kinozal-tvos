@@ -19,49 +19,47 @@ struct SettingsView: View {
     @State private var hasToken = MyShowsToken.isSet
 
     var body: some View {
-        Form {
-            if let siteBan {
-                Section("Сайт") {
-                    Text(verbatim: siteBan.text)
-                    Button(isRetrying ? "Проверяем…" : "Повторить", action: retry)
-                        .disabled(isRetrying)
+        HStack(alignment: .top, spacing: 100) {
+            about
+            Form {
+                if let siteBan {
+                    Section("Сайт") {
+                        Text(verbatim: siteBan.text)
+                        Button(isRetrying ? "Проверяем…" : "Повторить", action: retry)
+                            .disabled(isRetrying)
+                    }
                 }
-            }
 
-            Section("Аккаунт") {
-                if isLoggedIn {
-                    LabeledContent(profile?.nickname ?? "Вы вошли", value: premiumDays.map { "Premium: \($0.counted("день", "дня", "дней"))" } ?? "Без Premium")
-                        .focusable()
-                    Button("Выйти", role: .destructive) { appRouter.present(.signOut) }
-                } else {
-                    Button("Войти") { appRouter.present(.signIn) }
+                Section("Аккаунт") {
+                    if isLoggedIn {
+                        LabeledContent(profile?.nickname ?? "Вы вошли", value: premiumDays.map { "Premium: \($0.counted("день", "дня", "дней"))" } ?? "Без Premium")
+                            .focusable()
+                    } else {
+                        Button("Войти") { appRouter.present(.signIn) }
+                    }
+                    Button("Адрес сайта") { isAddressShown = true }
+                    if isLoggedIn {
+                        Button("Выйти", role: .destructive) { appRouter.present(.signOut) }
+                    }
                 }
-                Button("Адрес сайта") { isAddressShown = true }
-            }
 
-            Section("Просмотр") {
-                Picker("Качество", selection: $quality) {
-                    ForEach(DefaultQuality.allCases.filter { $0 != .ask }) { Text($0.localizedKey).tag($0) }
+                Section("Просмотр") {
+                    Picker("Качество", selection: $quality) {
+                        ForEach(DefaultQuality.allCases.filter { $0 != .ask }) { Text($0.localizedKey).tag($0) }
+                    }
+                    // A form's own style opens the choices as a page, on a stack that takes only the app's pages.
+                    .pickerStyle(.menu)
+                    Toggle("Включать следующую серию", isOn: $autoNextEpisode)
                 }
-                // A form's own style opens the choices as a page, on a stack that takes only the app's pages.
-                .pickerStyle(.menu)
-                Toggle("Включать следующую серию", isOn: $autoNextEpisode)
-            }
 
-            MyShowsSettings(hasToken: $hasToken) { isTokenShown = true }
-
-            Section {
-                Text(verbatim: "\(AppInfo.name) · \(AppInfo.versionLine)")
-                Text(verbatim: AppInfo.upstreamCredit)
+                MyShowsSettings(hasToken: $hasToken) { isTokenShown = true }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .scrollClipDisabled()
+            .frame(width: 960)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .fullScreenCover(isPresented: $isAddressShown) {
-            SiteAddressForm()
-                .frame(maxWidth: 1000)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.background)
+            EntryPage(title: "Адрес сайта", symbol: "globe") { SiteAddressForm() }
         }
         .fullScreenCover(isPresented: $isTokenShown) {
             MyShowsTokenView {
@@ -72,6 +70,29 @@ struct SettingsView: View {
         // Each account has its own token.
         .onChange(of: isLoggedIn) { hasToken = MyShowsToken.isSet }
         .task(id: isLoggedIn) { await readProfile() }
+    }
+
+    /// At the left, as in the Apple TV's own settings: whose they are.
+    private var about: some View {
+        VStack(spacing: 16) {
+            Image(.kinoZalMark)
+                .resizable()
+                .scaledToFit()
+                .frame(height: 220)
+                .padding(.bottom, 20)
+                .accessibilityHidden(true)
+            Text(verbatim: AppInfo.name)
+                .font(.title3.bold())
+            Text(verbatim: AppInfo.versionLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(verbatim: AppInfo.upstreamCredit)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(width: 560)
+        .frame(maxHeight: .infinity)
     }
 
     private func retry() {

@@ -35,52 +35,30 @@ struct UpcomingView: View {
     }
 
     private func list(now: Date) -> some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                ForEach(days(now: now)) { day in
-                    Text(verbatim: day.title)
-                        .font(.headline)
-                        .padding(.top, 20)
-                    ForEach(day.series) { series in
-                        row(series.movie, detail: detail(series), note: note(series))
-                    }
+        MediaList {
+            ForEach(days(now: now)) { day in
+                MediaListHeading(text: day.title)
+                ForEach(day.series) { series in
+                    row(series.movie, detail: detail(series), note: note(series))
                 }
-                if !reminders.isEmpty {
-                    Text("Ждёте выхода")
-                        .font(.headline)
-                        .padding(.top, 20)
-                    ForEach(reminders.sorted { ($0.day ?? .distantFuture) < ($1.day ?? .distantFuture) }) { reminder in
-                        row(reminder.movie, detail: reminder.availableSince != nil ? "Уже можно смотреть" : reminder.releaseDate ?? "Дата пока неизвестна", note: nil)
-                            .contextMenu {
-                                Button("Не ждать", role: .destructive) { reminders.removeAll { $0.id == reminder.id } }
-                            }
-                    }
+            }
+            if !reminders.isEmpty {
+                MediaListHeading(text: "Ждёте выхода")
+                ForEach(reminders.sorted { ($0.day ?? .distantFuture) < ($1.day ?? .distantFuture) }) { reminder in
+                    row(reminder.movie, detail: reminder.availableSince != nil ? "Уже можно смотреть" : reminder.releaseDate ?? "Дата пока неизвестна", note: nil)
+                        .contextMenu {
+                            Button("Не ждать", role: .destructive) { reminders.removeAll { $0.id == reminder.id } }
+                        }
                 }
             }
         }
-        .scrollClipDisabled()
     }
 
     private func row(_ movie: MovieSimple, detail: String, note: String?) -> some View {
-        Button {
+        MediaRow(title: movie.name ?? "", detail: detail, poster: movie.poster ?? "") {
             openRoute(.details(movie))
-        } label: {
-            HStack(spacing: 24) {
-                SiteImage(url: movie.poster, size: CGSize(width: 80, height: 120))
-                    .clipShape(.rect(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: movie.name ?? "")
-                    Text(verbatim: detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let note {
-                    Text(verbatim: note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+        } trailing: {
+            if let note { Text(verbatim: note) }
         }
     }
 

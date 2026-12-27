@@ -32,6 +32,8 @@ struct VideoLibApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(store: store)
+                // The art is what lights the pages, as in the TV app.
+                .preferredColorScheme(.dark)
         }
     }
 }

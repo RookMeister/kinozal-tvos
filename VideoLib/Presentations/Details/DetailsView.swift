@@ -6,6 +6,7 @@ import SwiftUI
 /// titles.
 struct DetailsView: View {
     @Bindable var store: StoreOf<DetailsFeature>
+    @State private var isBelowFold = false
 
     var body: some View {
         LoadedView(state: store.details) {
@@ -22,7 +23,14 @@ struct DetailsView: View {
             }
             .scrollClipDisabled()
         }
-        .background { backdrop }
+        .background {
+            let details = store.details.data
+            ArtBackdrop(
+                art: details.map { $0.hposter.isEmpty ? $0.poster : $0.hposter },
+                colors: store.poster ?? details?.poster,
+                isBelowFold: isBelowFold
+            )
+        }
         .onAppear { store.send(.onAppear) }
         .alert($store.scope(state: \.alert, action: \.alert))
         .fullScreenCover(item: $store.player) { PlayerView(data: $0) }
@@ -31,40 +39,27 @@ struct DetailsView: View {
         }
     }
 
-    /// The poster, blurred over the whole screen.
-    private var backdrop: some View {
-        SiteImage(url: store.poster ?? store.details.data?.poster, size: Metrics.poster)
-            .scaleEffect(9)
-            .blur(radius: 60)
-            .overlay(.black.opacity(0.6))
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-    }
-
     private func header(_ details: MovieDetailed) -> some View {
-        HStack(alignment: .top, spacing: 60) {
-            SiteImage(url: details.hposter.isEmpty ? details.poster : details.hposter, size: CGSize(width: 380, height: 560))
-                .clipShape(.rect(cornerRadius: 20))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 20) {
-                Text(verbatim: details.nameRussian)
-                    .font(.title.bold())
-                    .lineLimit(3)
-                if let original = details.nameOriginal, !original.isEmpty {
-                    Text(verbatim: original)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Text(verbatim: details.factsLine)
-                    .font(.caption)
+        ArtHeader { isVisible in
+            withAnimation { isBelowFold = !isVisible }
+        } content: {
+            Text(verbatim: details.nameRussian)
+                .font(.title.bold())
+                .lineLimit(2)
+            if let original = details.nameOriginal, !original.isEmpty {
+                Text(verbatim: original)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                DetailsActions(store: store, details: details)
-                    .padding(.vertical, 10)
-                DescriptionButton(details: details)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: details.factsLine)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            DetailsActions(store: store, details: details)
+                .padding(.vertical, 12)
+            // Under the buttons: the page opens with the focus on the first thing in it, and that's «Смотреть».
+            DescriptionButton(details: details)
         }
-        .focusSection()
     }
 }
 
@@ -76,13 +71,20 @@ private struct DetailsActions: View {
     @Default(.releaseReminders) private var reminders
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
+            if let note = store.selection?.nextEpisodeNote, store.selection?.error == nil {
+                Label {
+                    Text(verbatim: note.text)
+                } icon: {
+                    Image(systemName: "calendar")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
             HStack(spacing: 24) {
                 if let selection = store.selection {
                     watch(selection)
                 } else {
-                    Text(verbatim: details.comingSoon ? "Ещё не вышло" : "На сайте этого пока нельзя посмотреть")
-                        .foregroundStyle(.secondary)
                     let isAwaited = reminders.contains { $0.id == store.id }
                     Button {
                         store.send(.reminderTapped)
@@ -90,8 +92,6 @@ private struct DetailsActions: View {
                         Label(isAwaited ? "Не ждать" : "Ждать выхода", systemImage: isAwaited ? "bell.slash" : "bell")
                     }
                 }
-            }
-            HStack(spacing: 24) {
                 if store.bookmarks != nil { bookmarks }
                 if let selection = store.selection, selection.isSettled {
                     let isWatched = selection.isTitleWatched
@@ -99,10 +99,16 @@ private struct DetailsActions: View {
                         store.send(.selection(.setTitleWatched(!isWatched)))
                     } label: {
                         Label(isWatched ? "Просмотрено" : "Отметить просмотренным", systemImage: isWatched ? "checkmark.circle.fill" : "checkmark.circle")
+                            .labelStyle(.iconOnly)
                     }
+                    .buttonBorderShape(.circle)
                 }
             }
-            .font(.caption)
+            if store.selection == nil {
+                Text(verbatim: details.comingSoon ? "Ещё не вышло" : "На сайте этого пока нельзя посмотреть")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -113,21 +119,13 @@ private struct DetailsActions: View {
                 .foregroundStyle(.secondary)
             Button("Повторить") { store.send(.selection(.retry)) }
         } else {
-            if let note = selection.nextEpisodeNote {
-                Label {
-                    Text(verbatim: note.text)
-                } icon: {
-                    Image(systemName: "calendar")
-                }
-                .foregroundStyle(.secondary)
-            }
             Button {
                 store.send(.watchTapped(startOver: false))
             } label: {
                 if store.pendingPlay != nil {
                     ProgressView()
                 } else {
-                    Label(title(selection), systemImage: "play.fill")
+                    Label(title(selection), systemImage: "play.fill").bold()
                 }
             }
             .disabled(store.pendingPlay != nil)
@@ -136,7 +134,9 @@ private struct DetailsActions: View {
                     store.send(.watchTapped(startOver: true))
                 } label: {
                     Label("С начала", systemImage: "arrow.counterclockwise")
+                        .labelStyle(.iconOnly)
                 }
+                .buttonBorderShape(.circle)
             }
         }
     }
@@ -169,7 +169,9 @@ private struct DetailsActions: View {
             }
         } label: {
             Label(store.isBookmarked ? "В закладках" : "В закладки", systemImage: store.isBookmarked ? "bookmark.fill" : "bookmark")
+                .labelStyle(.iconOnly)
         }
+        .buttonBorderShape(.circle)
     }
 }
 
@@ -185,25 +187,24 @@ private struct DescriptionButton: View {
         } label: {
             Text(verbatim: details.description)
                 .font(.callout)
-                .lineLimit(5)
+                .lineLimit(3)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
         }
-        .buttonStyle(.card)
+        .buttonStyle(.plain)
         .fullScreenCover(isPresented: $isShown) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     Text(verbatim: details.nameRussian).font(.title2.bold())
                     Text(verbatim: details.description)
-                    ForEach(facts, id: \.self) { Text(verbatim: $0).foregroundStyle(.secondary) }
+                        .font(.body)
+                    ForEach(facts, id: \.self) { Text(verbatim: $0).font(.callout).foregroundStyle(.secondary) }
                 }
-                .frame(maxWidth: 1300, alignment: .leading)
+                .frame(maxWidth: 1100, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 // Scrolled by the remote only when something in it takes the focus.
                 .focusable()
             }
-            .background(.background)
         }
     }
 
@@ -223,7 +224,7 @@ private struct DetailsShelves: View {
 
     @Environment(\.openRoute) private var openRoute
 
-    private static let photo = CGSize(width: 200, height: 260)
+    private static let photo = CGSize(width: 200, height: 200)
 
     var body: some View {
         if let franchise = details.franchise, franchise.count > 1 {
@@ -260,13 +261,16 @@ private struct DetailsShelves: View {
                 Button {
                     openRoute(.person(person))
                 } label: {
-                    SiteImage(url: person.photo, size: Self.photo)
+                    SiteImage(url: person.photo, size: Self.photo, alignment: .top)
+                        .clipShape(.circle)
+                        .hoverEffect(.highlight)
                     Text(verbatim: person.name)
-                        .font(.caption)
+                        .font(.caption.weight(.medium))
                         .lineLimit(2)
                         .frame(width: Self.photo.width)
                 }
                 .buttonStyle(.borderless)
+                .buttonBorderShape(.circle)
             }
         }
     }

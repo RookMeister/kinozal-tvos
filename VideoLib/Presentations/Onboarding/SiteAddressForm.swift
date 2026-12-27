@@ -21,15 +21,11 @@ struct SiteAddressForm: View {
                 }
                 .onSubmit(check)
 
-            Button(action: check) {
-                if isChecking { ProgressView() } else { Text("Проверить и сохранить") }
-            }
-            .disabled(isChecking || text.isEmpty)
+            EntryButton(title: "Проверить и сохранить", isWorking: isChecking, action: check)
+                .disabled(isChecking || text.isEmpty)
 
             if let problem {
-                Text(problem)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
+                EntryProblem(text: problem)
             } else if isSaved {
                 Label("Адрес сохранён", systemImage: "checkmark.circle")
             }

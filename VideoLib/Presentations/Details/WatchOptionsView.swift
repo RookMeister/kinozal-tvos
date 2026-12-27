@@ -44,6 +44,7 @@ struct WatchOptionsView: View {
                     }
                 }
             }
+            .font(.callout)
             .focusSection()
 
             if store.details?.series != nil {
@@ -129,7 +130,7 @@ struct EpisodeTile: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(verbatim: HistoryText.numbered(episode.episodeId, "серия"))
-                        .font(.headline)
+                        .font(.callout.weight(.semibold))
                     Spacer()
                     if isWatched {
                         Image(systemName: "checkmark.circle.fill")

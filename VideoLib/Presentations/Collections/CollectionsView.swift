@@ -7,7 +7,7 @@ struct CollectionsView: View {
 
     @Environment(\.openRoute) private var openRoute
 
-    private static let picture = CGSize(width: 380, height: 214)
+    private static let picture = CGSize(width: 410, height: 231)
 
     var body: some View {
         LoadedView(state: store.collections) {
@@ -20,8 +20,10 @@ struct CollectionsView: View {
                             openRoute(.collection(collection))
                         } label: {
                             SiteImage(url: collection.poster, size: Self.picture)
+                                .clipShape(.rect(cornerRadius: Metrics.corner))
+                                .hoverEffect(.highlight)
                             Text(verbatim: collection.count.map { "\(collection.name) · \($0)" } ?? collection.name)
-                                .font(.caption)
+                                .font(.caption.weight(.medium))
                                 .lineLimit(2)
                                 .frame(width: Self.picture.width)
                         }

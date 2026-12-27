@@ -41,31 +41,20 @@ struct MyShowsTokenView: View {
     @State private var status: String?
 
     var body: some View {
-        VStack(spacing: 40) {
-            Text("Токен MyShows")
-                .font(.title.bold())
-            Text("Его удобно вставить с iPhone: он предложит это сам, когда откроется клавиатура.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        EntryPage(
+            title: "Токен MyShows", symbol: "checkmark.rectangle.stack",
+            text: "Его удобно вставить с iPhone: он предложит это сам, когда откроется клавиатура."
+        ) {
             TextField("Токен", text: $text)
                 .keyboardType(.asciiCapable)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onChange(of: text) { status = nil }
                 .onSubmit(save)
-            Button(action: save) {
-                if isChecking { ProgressView() } else { Text("Проверить и сохранить") }
-            }
-            .disabled(isChecking || text.trim().isEmpty)
-            if let status {
-                Text(verbatim: status)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-            }
+            EntryButton(title: "Проверить и сохранить", isWorking: isChecking, action: save)
+                .disabled(isChecking || text.trim().isEmpty)
+            if let status { EntryProblem(text: status) }
         }
-        .frame(maxWidth: 1000)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
     }
 
     private func save() {

@@ -17,7 +17,8 @@ extension EnvironmentValues {
 }
 
 enum Metrics {
-    static let poster = CGSize(width: 240, height: 360)
+    static let poster = CGSize(width: 250, height: 375)
+    static let corner: CGFloat = 12
     static let gap: CGFloat = 40
     static let rowGap: CGFloat = 50
     static let columns = [GridItem(.adaptive(minimum: poster.width), spacing: gap, alignment: .top)]
@@ -27,6 +28,8 @@ enum Metrics {
 struct SiteImage: View {
     let url: String?
     let size: CGSize
+    var alignment: Alignment = .center
+    var placeholder: Color = .gray.opacity(0.25)
 
     @Environment(\.displayScale) private var scale
 
@@ -34,11 +37,11 @@ struct SiteImage: View {
         KFImage(url.flatMap { URL(string: $0) })
             .setProcessor(DownsamplingImageProcessor(size: CGSize(width: size.width * scale, height: size.height * scale)))
             .cacheOriginalImage()
-            .placeholder { Rectangle().fill(.gray.opacity(0.25)) }
+            .placeholder { placeholder }
             .fade(duration: 0.2)
             .resizable()
             .scaledToFill()
-            .frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: size.height, alignment: alignment)
             .clipped()
     }
 }
@@ -63,7 +66,7 @@ struct PosterCard: View {
                     if let progress {
                         ProgressView(value: progress)
                             .padding(12)
-                            .background(.black.opacity(0.5))
+                            .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -72,15 +75,18 @@ struct PosterCard: View {
                             .font(.caption2.bold())
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(.black.opacity(0.65), in: .capsule)
+                            .background(.ultraThinMaterial, in: .capsule)
                             .padding(10)
                     }
                 }
                 .opacity(isDimmed ? 0.55 : 1)
+                .clipShape(.rect(cornerRadius: Metrics.corner))
+                // The rating and the bar lift with the poster.
+                .hoverEffect(.highlight)
             VStack(spacing: 4) {
                 Text(verbatim: movie.name ?? "")
-                    .font(.caption)
-                    .lineLimit(2)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
                 if let note = note ?? movie.info?.title ?? movie.details, !note.isEmpty {
                     Text(verbatim: note)
                         .font(.caption2)

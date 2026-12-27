@@ -43,40 +43,21 @@ struct HistoryView: View {
     }
 
     private func list(_ shown: HistoryShown) -> some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                ForEach(shown.days) { day in
-                    Text(verbatim: ReleaseDay.long(day.id))
-                        .font(.headline)
-                        .padding(.top, 20)
-                    ForEach(shown.entries[day.id] ?? []) { row($0) }
-                }
+        MediaList {
+            ForEach(shown.days) { day in
+                MediaListHeading(text: ReleaseDay.long(day.id))
+                ForEach(shown.entries[day.id] ?? []) { row($0) }
             }
         }
-        .scrollClipDisabled()
     }
 
     @ViewBuilder
     private func row(_ entry: HistoryEntry<HistoryLine>) -> some View {
         if let line = entry.items.last {
-            Button {
+            MediaRow(title: line.name, detail: entry.isGroup ? entry.text : line.detail, poster: line.poster) {
                 if let movie = line.movie { openRoute(.details(movie)) }
-            } label: {
-                HStack(spacing: 24) {
-                    SiteImage(url: line.poster, size: CGSize(width: 80, height: 120))
-                        .clipShape(.rect(cornerRadius: 8))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: line.name)
-                        Text(verbatim: entry.isGroup ? entry.text : line.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(verbatim: entry.isGroup ? entry.facts() : line.facts)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
+            } trailing: {
+                Text(verbatim: entry.isGroup ? entry.facts() : line.facts)
             }
         }
     }

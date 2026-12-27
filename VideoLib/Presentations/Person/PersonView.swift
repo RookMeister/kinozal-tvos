@@ -10,13 +10,14 @@ struct PersonView: View {
         } content: { person in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowGap) {
-                    HStack(alignment: .top, spacing: 60) {
-                        SiteImage(url: person.hphoto.isEmpty ? person.photo : person.hphoto, size: Metrics.poster)
-                            .clipShape(.rect(cornerRadius: 16))
+                    HStack(spacing: 60) {
+                        SiteImage(url: person.hphoto.isEmpty ? person.photo : person.hphoto, size: CGSize(width: 300, height: 300), alignment: .top)
+                            .clipShape(.circle)
                         VStack(alignment: .leading, spacing: 14) {
                             Text(verbatim: person.nameRu)
                                 .font(.title.bold())
                             ForEach(facts(person), id: \.self) { Text(verbatim: $0) }
+                                .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     }
