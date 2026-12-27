@@ -15,6 +15,8 @@ struct SettingsView: View {
     @Dependency(\.accountRepository) private var accountRepository
     @State private var isRetrying = false
     @State private var isAddressShown = false
+    @State private var isTokenShown = false
+    @State private var hasToken = MyShowsToken.isSet
 
     var body: some View {
         Form {
@@ -46,7 +48,7 @@ struct SettingsView: View {
                 Toggle("Включать следующую серию", isOn: $autoNextEpisode)
             }
 
-            MyShowsSettings()
+            MyShowsSettings(hasToken: $hasToken) { isTokenShown = true }
 
             Section {
                 Text(verbatim: "\(AppInfo.name) · \(AppInfo.versionLine)")
@@ -61,6 +63,14 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.background)
         }
+        .fullScreenCover(isPresented: $isTokenShown) {
+            MyShowsTokenView {
+                hasToken = true
+                isTokenShown = false
+            }
+        }
+        // Each account has its own token.
+        .onChange(of: isLoggedIn) { hasToken = MyShowsToken.isSet }
         .task(id: isLoggedIn) { await readProfile() }
     }
 

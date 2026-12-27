@@ -6,10 +6,8 @@ struct MyShowsSettings: View {
     @Default(.myShowsScrobble) private var scrobble
     @Default(.myShowsMarkButton) private var markButton
 
-    @State private var hasToken = MyShowsToken.isSet
-    @State private var text = ""
-    @State private var isChecking = false
-    @State private var status: String?
+    @Binding var hasToken: Bool
+    let enterToken: () -> Void
 
     var body: some View {
         Section {
@@ -19,19 +17,55 @@ struct MyShowsSettings: View {
                 Button("Отключить MyShows", role: .destructive) {
                     MyShowsToken.delete()
                     hasToken = false
-                    status = nil
                 }
             } else {
-                SecureField("Токен MyShows", text: $text)
-                    .onSubmit(save)
-                Button(isChecking ? "Проверяем…" : "Сохранить токен", action: save)
-                    .disabled(isChecking || text.trim().isEmpty)
+                Button("Ввести токен", action: enterToken)
             }
         } header: {
             Text(verbatim: "MyShows")
         } footer: {
-            Text(verbatim: status ?? "Токен выдаётся на сайте MyShows: «Профиль › История просмотров» (нужна подписка PRO). Его удобно вставить с iPhone, когда откроется клавиатура.")
+            Text(verbatim: hasToken
+                ? "MyShows подключён."
+                : "Токен выдаётся на сайте MyShows: «Профиль › История просмотров» (нужна подписка PRO).")
         }
+    }
+}
+
+/// The token on a page of its own, like the site's address: there the system offers to type on an iPhone. In plain
+/// sight, since a long token typed blind can't be checked.
+struct MyShowsTokenView: View {
+    let saved: () -> Void
+
+    @State private var text = ""
+    @State private var isChecking = false
+    @State private var status: String?
+
+    var body: some View {
+        VStack(spacing: 40) {
+            Text("Токен MyShows")
+                .font(.title.bold())
+            Text("Его удобно вставить с iPhone: он предложит это сам, когда откроется клавиатура.")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            TextField("Токен", text: $text)
+                .keyboardType(.asciiCapable)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onChange(of: text) { status = nil }
+                .onSubmit(save)
+            Button(action: save) {
+                if isChecking { ProgressView() } else { Text("Проверить и сохранить") }
+            }
+            .disabled(isChecking || text.trim().isEmpty)
+            if let status {
+                Text(verbatim: status)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: 1000)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.background)
     }
 
     private func save() {
@@ -45,9 +79,7 @@ struct MyShowsSettings: View {
         Task {
             switch await MyShowsScrobbler.shared.check(token) {
             case .ok:
-                hasToken = MyShowsToken.save(token)
-                status = hasToken ? "MyShows принял токен." : "Не удалось сохранить токен."
-                if hasToken { text = "" }
+                if MyShowsToken.save(token) { saved() } else { status = "Не удалось сохранить токен." }
             case .unauthorized:
                 status = "MyShows не принял токен: проверьте его и подписку PRO."
             case let .failed(message):
