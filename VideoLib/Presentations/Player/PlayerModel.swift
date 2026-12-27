@@ -54,6 +54,8 @@ final class PlayerModel {
     @ObservationIgnored private var isEnded = false
     @ObservationIgnored private var time = 0.0
     @ObservationIgnored private var ticks = 0
+    /// Seconds played of this episode or film since it was opened.
+    @ObservationIgnored private var played = 0
     @ObservationIgnored private var subtitles: String?
     @ObservationIgnored private var subtitleGroup: AVMediaSelectionGroup?
     @ObservationIgnored private var observations: [Task<Void, Never>] = []
@@ -247,7 +249,7 @@ final class PlayerModel {
         player.replaceCurrentItem(with: nil)
         stream = nil
         subtitleGroup = nil
-        (isPlaced, isEnded, isEnding, ticks) = (false, false, false, 0)
+        (isPlaced, isEnded, isEnding, ticks, played) = (false, false, false, 0, 0)
         ViewingLog.isPlaying(nil)
     }
 
@@ -310,8 +312,6 @@ final class PlayerModel {
         let (acting, season, episode, subtitles, isOwn) = (acting, season, episode, subtitles, isOwnHistory)
         Task { [database] in
             guard isOwn else { return }
-            // Not waited for: with no connection it would hold up what follows.
-            Task { await SiteMarks.shared.report(SiteMark(acting: acting, season: season, episode: episode)) }
             try? await database.write { db in
                 try SelectPosition.upsert {
                     SelectPosition.Draft(id: acting.voiceId, acting: acting.translatorId, season: season?.seasonId, episode: episode?.episodeId, subtitles: subtitles)
@@ -355,6 +355,7 @@ final class PlayerModel {
         guard player.timeControlStatus == .playing else { return }
         if isOwnHistory { ViewingLog.isPlaying(.init(item: viewingItem, position: min(seconds, duration).rounded(), duration: duration)) }
         ticks += 1
+        played += 1
         guard ticks >= 15 else { return }
         ticks = 0
         report()
@@ -405,6 +406,8 @@ final class PlayerModel {
 
         // The credits count as watched.
         let isWatched = Double(position) >= duration - ViewingRule.credits
+        // The site takes for watched whatever it hears of: not a video started by accident and closed at once.
+        let isForSite = isWatched || Double(played) >= ViewingRule.least
         let percent = isWatched ? 100 : Double(position) / duration * 100
         let name = season.flatMap { season in episode.flatMap { schedule.entry(season: season.seasonId, episode: $0.episodeId)?.name } }
         let scrobbled = myShowsTitle.with(season: season, episode: episode, episodeTitle: name, acting: acting, runtime: Int((duration / 60).rounded()))
@@ -415,7 +418,7 @@ final class PlayerModel {
             let filmEnded = await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: isWatched)
             // On disk before anything is sent: the site may not answer before the app is gone.
             if filmEnded { WatchLibrary.keepTick(viewed.titleId, true) }
-            await SiteMarks.shared.report(SiteMark(acting: acting, season: season, episode: episode, position: position, total: total))
+            if isForSite { await SiteMarks.shared.report(SiteMark(acting: acting, season: season, episode: episode, position: position, total: total)) }
             if filmEnded { _ = await SiteWatchedQueue.shared.run { await WatchLibrary.tick(viewed.titleId, true) } }
         }
     }
