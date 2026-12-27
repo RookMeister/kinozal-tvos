@@ -110,6 +110,15 @@ private struct DetailsActions: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            if let position = store.selection?.resumePosition, store.selection?.error == nil {
+                Label {
+                    Text(verbatim: "Остановились на \(position.clock)")
+                } icon: {
+                    Image(systemName: "clock")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
             HStack(spacing: 24) {
                 if let selection = store.selection {
                     watch(selection)
@@ -156,7 +165,11 @@ private struct DetailsActions: View {
                 if store.pendingPlay != nil {
                     ProgressView()
                 } else {
-                    Label(title(selection), systemImage: "play.fill").bold()
+                    Label(title(selection), systemImage: "play.fill")
+                        .bold()
+                        .lineLimit(1)
+                        // As wide as its words.
+                        .fixedSize()
                 }
             }
             .buttonBorderShape(.capsule)
@@ -173,12 +186,13 @@ private struct DetailsActions: View {
         }
     }
 
-    /// «Продолжить с 12:34 · 2 сезон, 5 серия».
+    /// «Продолжить · 2 сезон, 5 серия»: where in it is said over the buttons, together they make too long a button.
     private func title(_ selection: MovieSelectionFeature.State) -> String {
-        let action = selection.resumePosition.map { "Продолжить с \($0.clock)" }
-            ?? (selection.nextEpisodeNote == nil ? "Смотреть" : "Пересмотреть")
+        let action = selection.resumePosition != nil ? "Продолжить" : selection.nextEpisodeNote == nil ? "Смотреть" : "Пересмотреть"
         guard let season = selection.selectedSeason, let episode = selection.selectedEpisode else { return action }
-        return "\(action) · \(HistoryText.numbered(season.seasonId, "сезон")), \(HistoryText.numbered(episode.episodeId, "серия"))"
+        // The only season needn't be named.
+        let place = selection.seasons?.count == 1 ? nil : HistoryText.numbered(season.seasonId, "сезон")
+        return "\(action) · \([place, HistoryText.numbered(episode.episodeId, "серия")].compactMap { $0 }.joined(separator: ", "))"
     }
 
     private var bookmarks: some View {

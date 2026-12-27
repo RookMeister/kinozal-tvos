@@ -24,5 +24,5 @@ SRC="$HOME/Library/Developer/KinoZalTV-check-src"
 # Files are compared by content and keep their dates when they are the same.
 copy_sources() {
   mkdir -p "$SRC" && rsync -rlpc --delete --exclude=.DS_Store --exclude=.build --exclude=xcuserdata \
-    VideoLib VideoLib.xcodeproj scripts "$SRC/"
+    VideoLib TopShelf KinoZal.entitlements VideoLib.xcodeproj scripts "$SRC/"
 }

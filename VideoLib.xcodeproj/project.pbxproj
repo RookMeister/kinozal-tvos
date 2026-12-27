@@ -17,10 +17,36 @@
 		DEB035BA2C89E57A004ABFA1 /* Defaults in Frameworks */ = {isa = PBXBuildFile; productRef = DEB035B92C89E57A004ABFA1 /* Defaults */; };
 		DEEDFD71304B26490074D4F4 /* Dependencies in Frameworks */ = {isa = PBXBuildFile; productRef = DEEDFD70304B26490074D4F4 /* Dependencies */; };
 		DEEDFD74304B26490074D4F4 /* ComposableArchitecture in Frameworks */ = {isa = PBXBuildFile; productRef = DEEDFD73304B26490074D4F4 /* ComposableArchitecture */; };
+		DE70F5E1F000000000000001 /* TopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DE70F5E1F000000000000000 /* TopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DE70F5E1F000000000000008 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 04B3CA6C2BA06C9C0039F76E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DE70F5E1F000000000000006;
+			remoteInfo = TopShelf;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DE70F5E1F000000000000002 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DE70F5E1F000000000000001 /* TopShelf.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		04B3CA742BA06C9C0039F76E /* VideoLib.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VideoLib.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE70F5E1F000000000000000 /* TopShelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -31,6 +57,20 @@
 			);
 			target = 04B3CA732BA06C9C0039F76E /* VideoLib */;
 		};
+		DE70F5E1F000000000000010 /* Exceptions for "TopShelf" folder in "TopShelf" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = DE70F5E1F000000000000006 /* TopShelf */;
+		};
+		DE70F5E1F000000000000011 /* Exceptions for "VideoLib" folder in "TopShelf" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Core/TopShelfList.swift,
+			);
+			target = DE70F5E1F000000000000006 /* TopShelf */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,8 +78,17 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				DEF82E2E2FEAB284007591E8 /* Exceptions for "VideoLib" folder in "VideoLib" target */,
+				DE70F5E1F000000000000011 /* Exceptions for "VideoLib" folder in "TopShelf" target */,
 			);
 			path = VideoLib;
+			sourceTree = "<group>";
+		};
+		DE70F5E1F000000000000009 /* TopShelf */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				DE70F5E1F000000000000010 /* Exceptions for "TopShelf" folder in "TopShelf" target */,
+			);
+			path = TopShelf;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -62,6 +111,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DE70F5E1F000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -69,6 +125,7 @@
 			isa = PBXGroup;
 			children = (
 				DE92A9F62E9D275B00252B87 /* VideoLib */,
+				DE70F5E1F000000000000009 /* TopShelf */,
 				04B3CA752BA06C9C0039F76E /* Products */,
 			);
 			sourceTree = "<group>";
@@ -77,6 +134,7 @@
 			isa = PBXGroup;
 			children = (
 				04B3CA742BA06C9C0039F76E /* VideoLib.app */,
+				DE70F5E1F000000000000000 /* TopShelf.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -91,10 +149,12 @@
 				04B3CA702BA06C9C0039F76E /* Sources */,
 				04B3CA712BA06C9C0039F76E /* Frameworks */,
 				04B3CA722BA06C9C0039F76E /* Resources */,
+				DE70F5E1F000000000000002 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DE70F5E1F000000000000007 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				DE92A9F62E9D275B00252B87 /* VideoLib */,
@@ -116,6 +176,26 @@
 			productReference = 04B3CA742BA06C9C0039F76E /* VideoLib.app */;
 			productType = "com.apple.product-type.application";
 		};
+		DE70F5E1F000000000000006 /* TopShelf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE70F5E1F000000000000014 /* Build configuration list for PBXNativeTarget "TopShelf" */;
+			buildPhases = (
+				DE70F5E1F000000000000003 /* Sources */,
+				DE70F5E1F000000000000004 /* Frameworks */,
+				DE70F5E1F000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DE70F5E1F000000000000009 /* TopShelf */,
+			);
+			name = TopShelf;
+			productName = TopShelf;
+			productReference = DE70F5E1F000000000000000 /* TopShelf.appex */;
+			productType = "com.apple.product-type.tv-app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -128,6 +208,9 @@
 				TargetAttributes = {
 					04B3CA732BA06C9C0039F76E = {
 						CreatedOnToolsVersion = 15.3;
+					};
+					DE70F5E1F000000000000006 = {
+						CreatedOnToolsVersion = 26.0;
 					};
 				};
 			};
@@ -157,12 +240,20 @@
 			projectRoot = "";
 			targets = (
 				04B3CA732BA06C9C0039F76E /* VideoLib */,
+				DE70F5E1F000000000000006 /* TopShelf */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		04B3CA722BA06C9C0039F76E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DE70F5E1F000000000000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -179,7 +270,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DE70F5E1F000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DE70F5E1F000000000000007 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DE70F5E1F000000000000006 /* TopShelf */;
+			targetProxy = DE70F5E1F000000000000008 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		04B3CA832BA06C9D0039F76E /* Debug */ = {
@@ -318,6 +424,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon";
+				CODE_SIGN_ENTITLEMENTS = KinoZal.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
@@ -351,6 +458,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon";
+				CODE_SIGN_ENTITLEMENTS = KinoZal.entitlements;
 				ASSETCATALOG_COMPILER_OPTIMIZATION = time;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -382,6 +490,60 @@
 			};
 			name = Release;
 		};
+		DE70F5E1F000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KinoZal.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TopShelf/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "КиноЗал";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kinozal.tv.TopShelf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		DE70F5E1F000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KinoZal.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TopShelf/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "КиноЗал";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kinozal.tv.TopShelf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -399,6 +561,15 @@
 			buildConfigurations = (
 				04B3CA862BA06C9D0039F76E /* Debug */,
 				04B3CA872BA06C9D0039F76E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE70F5E1F000000000000014 /* Build configuration list for PBXNativeTarget "TopShelf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE70F5E1F000000000000012 /* Debug */,
+				DE70F5E1F000000000000013 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

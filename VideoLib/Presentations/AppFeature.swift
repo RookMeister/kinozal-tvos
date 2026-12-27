@@ -66,6 +66,8 @@ struct AppFeature {
         case signInTapped
         /// Opens a title, list or person on the stack.
         case pushRoute(Destinations)
+        /// From the Apple TV's Home Screen: over the sections, in place of the pages and the player that were open.
+        case shelfOpened(Destinations)
         case signOutConfirmed
         case loggedOut(Result<Bool, any Error>)
         case loggedInChanged(Bool)
@@ -152,6 +154,13 @@ struct AppFeature {
                 return .send(.pushRoute(route))
 
             case let .pushRoute(route):
+                state.path.append(Path.State(route))
+
+                return .none
+
+            case let .shelfOpened(route):
+                guard SiteAddress.isConfigured, Defaults[.isLoggedIn] else { return .none }
+                state.path.removeAll()
                 state.path.append(Path.State(route))
 
                 return .none

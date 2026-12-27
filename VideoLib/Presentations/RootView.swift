@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Defaults
 import SQLiteData
 import SwiftUI
+import TVServices
 
 /// The first launch asks for the site's address; after that, the app's sections, and over them the pages opened from
 /// them.
@@ -38,6 +39,11 @@ struct RootView: View {
                 Text("Файл истории на этой приставке повреждён или занят. То, что записал сайт, загрузится снова.")
             }
             .task { store.send(.appLaunched) }
+            .onOpenURL { link in
+                guard let (id, plays) = TopShelfList.opened(link) else { return }
+                let movie = MovieSimple(movieId: id)
+                store.send(.shelfOpened(plays ? .watch(movie) : .details(movie)))
+            }
     }
 
     /// The pages with what watches the account and the journal. Apart from `body`: all in one, the compiler may give up
@@ -53,6 +59,9 @@ struct RootView: View {
                 store.send(.journalChanged)
             }
             .onChange(of: placesForgottenAt) { readHistory() }
+            .onChange(of: shelf, initial: true) {
+                if let shelf, TopShelfList.write(shelf) { TVTopShelfContentProvider.topShelfContentDidChange() }
+            }
             // Signed in or out, or straight in to another account.
             .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) { store.send(.loggedInChanged(isLoggedIn)) }
             // Any page of the site says how much premium is left: when that no longer fits, it's checked.
@@ -74,6 +83,21 @@ struct RootView: View {
                 default: break
                 }
             }
+    }
+
+    /// «Продолжить просмотр» for the Home Screen; nil until it's known.
+    private var shelf: [TopShelfList.Item]? {
+        guard isLoggedIn else { return [] }
+        guard store.watchingLater.movies.data != nil else { return nil }
+        return store.watchingLater.continueWatching.prefix(12).map { movie in
+            let place = movie.place.map { ["\($0.season) сезон", "\($0.episode) серия"].joined(separator: ", ") }
+            return TopShelfList.Item(
+                id: movie.watchLaterId,
+                title: [movie.name, place].compactMap { $0 }.joined(separator: " · "),
+                poster: CoverCache.shared[movie.watchLaterId.id] ?? movie.cover,
+                progress: movie.progress(in: history)?.fraction
+            )
+        }
     }
 
     /// Where the player is goes to the journal and on to the other devices, while the system still gives the time.

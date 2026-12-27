@@ -6,13 +6,7 @@ struct WatchingCard: View {
 
     @Environment(\.kpWatchHistory) private var history
 
-    /// This Apple TV's progress, only if it's for where the site says you are: watched on elsewhere since, a bar for an
-    /// earlier episode would be wrong.
-    private var progress: WatchHistory? {
-        guard !movie.watched, let entry = history[movie.watchLaterId.id], entry.fraction != nil else { return nil }
-        guard let place = movie.place else { return entry }
-        return EpisodePlace(season: entry.season, episode: entry.episode) == place ? entry : nil
-    }
+    private var progress: WatchHistory? { movie.progress(in: history) }
 
     private var note: String {
         if movie.watched { return "Просмотрено" }
@@ -22,5 +16,15 @@ struct WatchingCard: View {
 
     var body: some View {
         PosterCard(movie: movie.simple, note: note, progress: progress?.fraction, isDimmed: movie.watched)
+    }
+}
+
+extension MovieWatchLater {
+    /// This Apple TV's progress, only if it's for where the site says you are: watched on elsewhere since, a bar for an
+    /// earlier episode would be wrong.
+    func progress(in history: KPWatchHistory) -> WatchHistory? {
+        guard !watched, let entry = history[watchLaterId.id], entry.fraction != nil else { return nil }
+        guard let place else { return entry }
+        return EpisodePlace(season: entry.season, episode: entry.episode) == place ? entry : nil
     }
 }
