@@ -17,7 +17,8 @@ extension EnvironmentValues {
 }
 
 enum Metrics {
-    static let poster = CGSize(width: 250, height: 375)
+    /// Seven in a row: the site's thumbnails are small, and any larger they look soft.
+    static let poster = CGSize(width: 216, height: 324)
     static let corner: CGFloat = 12
     static let gap: CGFloat = 40
     static let rowGap: CGFloat = 50
@@ -27,6 +28,8 @@ enum Metrics {
 /// A picture of the site's, decoded at the size it's drawn: an Apple TV has little memory.
 struct SiteImage: View {
     let url: String?
+    /// Shown when `url` doesn't load.
+    var fallback: String?
     let size: CGSize
     var alignment: Alignment = .center
     var placeholder: Color = .gray.opacity(0.25)
@@ -36,6 +39,7 @@ struct SiteImage: View {
     var body: some View {
         KFImage(url.flatMap { URL(string: $0) })
             .setProcessor(DownsamplingImageProcessor(size: CGSize(width: size.width * scale, height: size.height * scale)))
+            .alternativeSources(fallback.flatMap { URL(string: $0) }.map { [.network($0)] })
             .cacheOriginalImage()
             .placeholder { placeholder }
             .fade(duration: 0.2)
@@ -61,7 +65,7 @@ struct PosterCard: View {
         Button {
             openRoute(.details(movie))
         } label: {
-            SiteImage(url: movie.poster, size: Metrics.poster)
+            SiteImage(url: CoverCache.shared[movie.movieId.id] ?? movie.poster, fallback: movie.poster, size: Metrics.poster)
                 .overlay(alignment: .bottom) {
                     if let progress {
                         ProgressView(value: progress)

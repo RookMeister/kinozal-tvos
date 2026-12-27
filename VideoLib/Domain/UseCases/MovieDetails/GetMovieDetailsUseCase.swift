@@ -6,6 +6,7 @@ struct GetMovieDetailsUseCase {
 
     func callAsFunction(movieId: String) async throws -> MovieDetailed {
         let details = try await repository.getMovieDetails(movieId: movieId)
+        await CoverCache.shared.save(details.hposter, for: movieId.id)
         if let id = details.movieId.id {
             let name = details.nameOriginal.flatMap { $0.isEmpty ? nil : $0 } ?? details.nameRussian
             if Defaults[.originalNames][id] != name { Defaults[.originalNames][id] = name }
