@@ -1,5 +1,6 @@
 // Checks LayoutMath (VideoLib/Core/LayoutMath.swift) on its own: `scripts/tests/run.sh`.
 
+import AVFoundation
 import CoreGraphics
 import Compression
 import Foundation
@@ -968,6 +969,31 @@ expect((try? SyncFile(syncSealed, file: syncName, key: syncKey))?.records, [sync
 expect((try? SyncFile(syncSealed, file: syncName, key: .new())) == nil, true, "sync file: another key")
 expect((try? SyncFile(syncSealed, file: "other", key: syncKey)) == nil, true, "sync file: another name")
 expect((try? SyncFile(syncSealed.dropLast(), file: syncName, key: syncKey)) == nil, true, "sync file: damaged")
+
+// The pictures over the player's timeline: the system has to take them for a film of key frames.
+let previewMovie = PreviewMovie(width: 321, height: 180)!
+expect([previewMovie.width, previewMovie.height], [320, 180], "previews: even sizes")
+expect(previewMovie.header?.codec.hasPrefix("avc1."), true, "previews: the codec")
+let previewHeader = previewMovie.header!.data
+// Asked for in any order, each stands on its own.
+for (number, start) in [(3, 30000), (0, 0), (1, 10000)] {
+    let file = FileManager.default.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).mp4")
+    try! (previewHeader + previewMovie.fragment(nil, number: number, start: start, duration: 10000)!).write(to: file)
+    let asset = AVURLAsset(url: file)
+    let track = asset.tracks(withMediaType: .video).first
+    expect(track?.naturalSize, CGSize(width: 320, height: 180), "previews: a picture's size")
+    if let track, let reader = try? AVAssetReader(asset: asset) {
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        reader.add(output)
+        reader.startReading()
+        let sample = output.copyNextSampleBuffer()
+        expect(sample.flatMap(CMSampleBufferGetImageBuffer) != nil, true, "previews: a picture is decoded")
+        expect(sample.map { CMSampleBufferGetPresentationTimeStamp($0).seconds }, Double(start) / 1000, "previews: its time")
+    } else {
+        expect(false, true, "previews: opens")
+    }
+    try? FileManager.default.removeItem(at: file)
+}
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

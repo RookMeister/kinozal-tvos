@@ -3,16 +3,17 @@ import AVFoundation
 import Dependencies
 import Foundation
 
-/// The site's stream with its subtitles put into the playlist: tvOS' own player then offers them in its menu.
+/// The site's stream with its subtitles and the pictures over the timeline put into the playlist: tvOS' own player then
+/// offers them itself.
 @MainActor
 struct StreamItem {
     let item: AVPlayerItem
     /// The asset holds it weakly.
     private let loader: PlaylistResourceLoader
 
-    init?(urls: [URL], subtitles: [MovieSubtitles]) {
+    init?(urls: [URL], subtitles: [MovieSubtitles], thumbnails: String?) {
         guard let url = urls.first?.replaceURLScheme(with: PlaylistResourceLoader.mainScheme) else { return nil }
-        loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles)
+        loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles, thumbnails: thumbnails)
         let asset = AVURLAsset(url: url)
         asset.resourceLoader.setDelegate(loader, queue: loader.queue)
         item = AVPlayerItem(asset: asset)
@@ -29,15 +30,25 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
 
     private let urls: [URL]
     private let subtitles: [MovieSubtitles]
+    private let previews: Task<ScrubPreviews?, Never>
 
     private var m3u8Data: Data?
     private var playlistDuration: Double = 0.0
 
     let queue = DispatchQueue(label: "resourceLoader")
 
-    init(urls: [URL], subtitles: [MovieSubtitles]) {
+    init(urls: [URL], subtitles: [MovieSubtitles], thumbnails: String?) {
         self.urls = urls
         self.subtitles = subtitles
+        previews = Task {
+            guard let thumbnails, !thumbnails.isEmpty else { return nil }
+            return await ScrubPreviews.open(path: thumbnails)
+        }
+    }
+
+    deinit {
+        previews.cancel()
+        Task { [previews] in await previews.value?.stop() }
     }
 
     func resourceLoader(_: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
@@ -73,7 +84,11 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
                 }
 
                 processPlaylist(string, url)
-                finishRequestWithMainPlaylist(request)
+                let pending = Pending(request: request)
+                Task { [previews] in
+                    let line = await previews.value?.playlistLine
+                    self.queue.async { self.finishRequestWithMainPlaylist(pending.request, previews: line) }
+                }
             }
 
         return true
@@ -132,8 +147,13 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
         return Double(parts[1].dropLast()) ?? 0.0
     }
 
-    private func finishRequestWithMainPlaylist(_ request: AVAssetResourceLoadingRequest) {
-        guard let data = createMainm3u8().data(using: .utf8) else {
+    /// Answered on `queue` alone.
+    private struct Pending: @unchecked Sendable {
+        let request: AVAssetResourceLoadingRequest
+    }
+
+    private func finishRequestWithMainPlaylist(_ request: AVAssetResourceLoadingRequest, previews: String?) {
+        guard !request.isCancelled, let data = createMainm3u8(previews: previews).data(using: .utf8) else {
             return
         }
 
@@ -141,7 +161,7 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
         request.finishLoading()
     }
 
-    private func createMainm3u8() -> String {
+    private func createMainm3u8(previews: String?) -> String {
         """
         #EXTM3U
         \(subtitles
@@ -149,6 +169,7 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
             }
             .joined(separator: "\n"))
         \(subtitles.isEmpty ? "#EXT-X-STREAM-INF:BANDWIDTH=1280000,CLOSED-CAPTIONS=NONE\nfragmentsm3u8://foo" : "#EXT-X-STREAM-INF:BANDWIDTH=1280000,SUBTITLES=\"subs\",CLOSED-CAPTIONS=NONE\nfragmentsm3u8://foo")
+        \(previews ?? "")
         """
     }
 

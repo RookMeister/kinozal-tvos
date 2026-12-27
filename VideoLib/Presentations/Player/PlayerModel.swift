@@ -230,7 +230,7 @@ final class PlayerModel {
         unload()
         isLoading = true
         guard !movie.needPremium else { return fail("Это можно смотреть только с Premium.") }
-        guard let urls = movie.getClosestTo(quality: quality)?.compactMap(\.hls), let stream = StreamItem(urls: urls, subtitles: movie.subtitles) else {
+        guard let urls = movie.getClosestTo(quality: quality)?.compactMap(\.hls), let stream = StreamItem(urls: urls, subtitles: movie.subtitles, thumbnails: movie.thumbnails) else {
             return fail("Для этого видео нет доступного качества.")
         }
         self.stream = stream
