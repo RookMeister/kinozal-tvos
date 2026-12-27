@@ -7,6 +7,8 @@ import SwiftUI
 struct DetailsView: View {
     @Bindable var store: StoreOf<DetailsFeature>
     @State private var isBelowFold = false
+    /// The poster it was opened from: kept for the whole visit, as another address would leave the page black while it loads.
+    @State private var colors: String?
 
     var body: some View {
         LoadedView(state: store.details) {
@@ -27,11 +29,17 @@ struct DetailsView: View {
             let details = store.details.data
             ArtBackdrop(
                 art: details.map { $0.hposter.isEmpty ? $0.poster : $0.hposter },
-                colors: details?.poster ?? store.poster,
+                colors: colors ?? store.poster ?? details?.poster,
                 isBelowFold: isBelowFold
             )
         }
-        .onAppear { store.send(.onAppear) }
+        .overlay(alignment: .top) {
+            if isBelowFold, let details = store.details.data { DetailsTitleBar(title: details.nameRussian).transition(.opacity) }
+        }
+        .onAppear {
+            if colors == nil { colors = CoverCache.shared[store.id.id] ?? store.poster }
+            store.send(.onAppear)
+        }
         .alert($store.scope(state: \.alert, action: \.alert))
         .fullScreenCover(item: $store.player) { PlayerView(data: $0) }
         .fullScreenCover(item: $store.scope(state: \.destination?.folderName, action: \.destination.folderName)) { store in
@@ -41,7 +49,7 @@ struct DetailsView: View {
 
     private func header(_ details: MovieDetailed) -> some View {
         ArtHeader { isVisible in
-            withAnimation { isBelowFold = !isVisible }
+            withAnimation(.easeInOut(duration: 0.5)) { isBelowFold = !isVisible }
         } content: {
             Text(verbatim: details.nameRussian)
                 .font(.title.bold())
@@ -53,11 +61,34 @@ struct DetailsView: View {
                     .lineLimit(1)
             }
             FactsLine(details: details)
+            // Whole behind «О фильме»: on the way to the episodes the remote doesn't stop at it.
+            Text(verbatim: details.description)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+                .frame(maxWidth: 700, alignment: .leading)
             DetailsActions(store: store, details: details)
-                .padding(.vertical, 12)
-            // Under the buttons: the page opens with the focus on the first thing in it, and that's «Смотреть».
-            DescriptionButton(details: details)
+                .padding(.top, 12)
         }
+    }
+}
+
+/// What the page is about, once its own title is scrolled away.
+private struct DetailsTitleBar: View {
+    let title: String
+
+    var body: some View {
+        Text(verbatim: title)
+            .font(.headline)
+            .lineLimit(1)
+            .padding(.bottom, 50)
+            .frame(maxWidth: .infinity)
+            // What scrolls under it fades.
+            .background {
+                LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            }
+            .allowsHitTesting(false)
     }
 }
 
@@ -89,6 +120,7 @@ private struct DetailsActions: View {
                     } label: {
                         Label(isAwaited ? "Не ждать" : "Ждать выхода", systemImage: isAwaited ? "bell.slash" : "bell")
                     }
+                    .buttonBorderShape(.capsule)
                 }
                 if store.bookmarks != nil { bookmarks }
                 if let selection = store.selection, selection.isSettled {
@@ -101,6 +133,7 @@ private struct DetailsActions: View {
                     }
                     .buttonBorderShape(.circle)
                 }
+                AboutButton(details: details)
             }
             if store.selection == nil {
                 Text(verbatim: details.comingSoon ? "Ещё не вышло" : "На сайте этого пока нельзя посмотреть")
@@ -126,6 +159,7 @@ private struct DetailsActions: View {
                     Label(title(selection), systemImage: "play.fill").bold()
                 }
             }
+            .buttonBorderShape(.capsule)
             .disabled(store.pendingPlay != nil)
             if selection.resumePosition != nil {
                 Button {
@@ -173,8 +207,8 @@ private struct DetailsActions: View {
     }
 }
 
-/// The description, cut short; pressed, all of it and the facts.
-private struct DescriptionButton: View {
+/// The whole description and the facts.
+private struct AboutButton: View {
     let details: MovieDetailed
 
     @State private var isShown = false
@@ -183,13 +217,9 @@ private struct DescriptionButton: View {
         Button {
             isShown = true
         } label: {
-            Text(verbatim: details.description)
-                .font(.callout)
-                .lineLimit(3)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Label("О фильме", systemImage: "info").labelStyle(.iconOnly)
         }
-        .buttonStyle(.plain)
+        .buttonBorderShape(.circle)
         .fullScreenCover(isPresented: $isShown) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {

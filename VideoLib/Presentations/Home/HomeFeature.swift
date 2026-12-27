@@ -37,6 +37,8 @@ struct HomeFeature {
         case categoryLoaded(Categories, isInitial: Bool, Result<[MovieSimple], any Error>)
         case heroLoaded([MovieDetailed])
         case heroTick
+        /// «Следующий» on the banner.
+        case heroNext
         case heroVisible(Bool)
         case delegate(Delegate)
 
@@ -121,6 +123,14 @@ struct HomeFeature {
                 state.heroIndex = (state.heroIndex + 1) % state.slides.count
 
                 return .none
+
+            case .heroNext:
+                guard state.slides.count > 1 else { return .none }
+
+                state.heroIndex = (state.heroIndex + 1) % state.slides.count
+
+                // Its turn starts now.
+                return heroTimer()
 
             case .delegate:
                 return .none

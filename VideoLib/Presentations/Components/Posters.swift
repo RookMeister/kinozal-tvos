@@ -36,6 +36,8 @@ struct SiteImage: View {
     let size: CGSize
     var alignment: Alignment = .center
     var placeholder: Color = .gray.opacity(0.25)
+    /// Comes up this slowly, from the cache too; nil: quickly, and only when it's just downloaded.
+    var fade: Double?
 
     @Environment(\.displayScale) private var scale
 
@@ -46,7 +48,8 @@ struct SiteImage: View {
             .onSuccess { PictureServer.answered($0.source.url) }
             .cacheOriginalImage()
             .placeholder { placeholder }
-            .fade(duration: 0.2)
+            .fade(duration: fade ?? 0.2)
+            .forceTransition(fade != nil)
             .resizable()
             .scaledToFill()
             .frame(width: size.width, height: size.height, alignment: alignment)
@@ -140,9 +143,11 @@ struct ShelfRow<Items: RandomAccessCollection, Card: View>: View where Items.Ele
     @Environment(\.openRoute) private var openRoute
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        // Room for a poster to grow in when it's focused.
+        VStack(alignment: .leading, spacing: 36) {
             Text(verbatim: title)
                 .font(.headline)
+                .foregroundStyle(.secondary)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.gap) {
                     ForEach(items) { card($0) }

@@ -24,11 +24,13 @@ struct HomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Metrics.rowGap) {
                     if let slide {
-                        ArtHeader { isVisible in
+                        // Down to the dots, so that with the first shelf in focus the buttons and the dots stay in sight.
+                        ArtHeader(height: 0.84) { isVisible in
                             withAnimation { isBelowFold = !isVisible }
                             store.send(.heroVisible(isVisible))
                         } content: {
-                            HeroBanner(slide: slide)
+                            HeroBanner(slide: slide, next: store.slides.count > 1 ? { store.send(.heroNext) } : nil)
+                                .padding(.bottom, 90)
                         }
                         .overlay(alignment: .bottom) {
                             if store.slides.count > 1 {
@@ -58,7 +60,7 @@ struct HomeView: View {
                     if let slide {
                         HeroArt(art: art, topInset: topInset)
                             .id(slide.id)
-                            .transition(.opacity)
+                            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
                     }
                 }
             }
@@ -88,9 +90,9 @@ private struct HeroArt: View {
         GeometryReader { page in
             let edge = page.frame(in: .global).minX
             ArtPicture(art: art)
-                // No line where it ends: the colours take over.
+                // Gone before the first shelf: its own lettering would show among the posters.
                 .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 0.8)], startPoint: .top, endPoint: .bottom)
                 }
                 .frame(width: page.size.width + edge * 2, alignment: .trailing)
                 .offset(x: -edge, y: -topInset)
@@ -146,6 +148,7 @@ private struct HeroDots: View {
 /// The trend on show: its name and facts over its art, which the page draws behind everything.
 private struct HeroBanner: View {
     let slide: HomeFeature.HeroSlide
+    let next: (() -> Void)?
 
     @Environment(\.openRoute) private var openRoute
 
@@ -154,6 +157,31 @@ private struct HeroBanner: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            // The one leaving and the one coming in the same place.
+            ZStack(alignment: .bottomLeading) {
+                words
+                    .id(slide.id)
+                    // Once the picture has moved in.
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.4).delay(0.5)),
+                        removal: .opacity.animation(.easeIn(duration: 0.2))
+                    ))
+            }
+            HStack(spacing: 24) {
+                Button {
+                    openRoute(.watch(movie))
+                } label: {
+                    Label("Смотреть", systemImage: "play.fill").bold()
+                }
+                .buttonBorderShape(.capsule)
+                icon("Подробнее", "info") { openRoute(.details(movie)) }
+                if let next { icon("Следующий", "chevron.right", action: next) }
+            }
+        }
+    }
+
+    private var words: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(verbatim: slide.kicker)
                 .font(.caption.weight(.semibold))
@@ -164,18 +192,16 @@ private struct HeroBanner: View {
             FactsLine(details: slide.details)
             Text(verbatim: slide.details.description)
                 .font(.callout)
+                .foregroundStyle(.secondary)
                 .lineLimit(3)
+                .frame(maxWidth: 700, alignment: .leading)
         }
-        .id(slide.id)
-        .transition(.opacity)
-        HStack(spacing: 24) {
-            Button {
-                openRoute(.watch(movie))
-            } label: {
-                Label("Смотреть", systemImage: "play.fill").bold()
-            }
-            Button("Подробнее") { openRoute(.details(movie)) }
+    }
+
+    private func icon(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly)
         }
-        .padding(.top, 12)
+        .buttonBorderShape(.circle)
     }
 }
