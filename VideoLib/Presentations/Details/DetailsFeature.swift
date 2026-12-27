@@ -15,6 +15,8 @@ struct DetailsFeature {
         let title: String?
         /// The card's poster: the page shows it at once, before the title's own page is in.
         let poster: String?
+        /// The card it was opened from (see `PosterGrowth`).
+        let card: UUID
 
         var details: DataState<MovieDetailed> = .idle
         /// КиноЗал: SiteRevision when the page came in: shown again after the app changed something on the site, it
@@ -48,6 +50,7 @@ struct DetailsFeature {
             id = movie.movieId
             title = movie.name
             poster = movie.poster
+            card = movie.id
             self.autoWatch = autoWatch
         }
 

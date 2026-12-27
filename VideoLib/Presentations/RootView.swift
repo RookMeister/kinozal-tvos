@@ -20,6 +20,7 @@ struct RootView: View {
     @Default(.mirror) private var mirror
     @Default(.siteBan) private var siteBan
     @Environment(\.scenePhase) private var scenePhase
+    @Namespace private var posterSpace
 
     var body: some View {
         watched
@@ -45,6 +46,7 @@ struct RootView: View {
         pages
             .environment(\.kpWatchHistory, history)
             .environment(\.openRoute, openRoute)
+            .environment(\.posterSpace, posterSpace)
             .onChange(of: history, initial: true) { store.send(.watchingLater(.historyChanged(history))) }
             .onChange(of: viewings, initial: true) {
                 readHistory()
@@ -104,6 +106,7 @@ struct RootView: View {
                 // The stack doesn't hand its environment down to the pages pushed on it.
                 .environment(\.kpWatchHistory, history)
                 .environment(\.openRoute, openRoute)
+                .environment(\.posterSpace, posterSpace)
             }
         } else {
             OnboardingView()
@@ -180,6 +183,7 @@ struct RootView: View {
         switch store.case {
         case let .details(store):
             DetailsView(store: store)
+                .grownFromPoster(store.card, in: posterSpace)
         case let .list(store):
             ListView(store: store)
         case let .person(store):

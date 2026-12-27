@@ -15,6 +15,38 @@ struct OpenRoute: Sendable, Equatable {
 
 extension EnvironmentValues {
     @Entry var openRoute = OpenRoute(id: nil) { _ in }
+    /// Where the posters and the pages they grow into find each other.
+    @Entry var posterSpace: Namespace.ID?
+}
+
+/// The posters pressed so far: a page opened from one grows out of it, and shrinks back on the way out. A page opened by a
+/// button or a line of a list has nothing to grow from.
+@MainActor
+enum PosterGrowth {
+    private static var pressed: Set<UUID> = []
+
+    static func press(_ poster: UUID) { pressed.insert(poster) }
+    static func wasPressed(_ poster: UUID) -> Bool { pressed.contains(poster) }
+}
+
+extension View {
+    @ViewBuilder
+    func posterSource(_ id: UUID, in space: Namespace.ID?) -> some View {
+        if let space {
+            matchedTransitionSource(id: id, in: space) { $0.clipShape(.rect(cornerRadius: Metrics.corner)) }
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func grownFromPoster(_ id: UUID, in space: Namespace.ID) -> some View {
+        if PosterGrowth.wasPressed(id) {
+            navigationTransition(.zoom(sourceID: id, in: space))
+        } else {
+            self
+        }
+    }
 }
 
 /// The app's orange, `Color(.accent)`, is for bars and symbols. It isn't the project's accent colour: that would paint every
@@ -83,11 +115,15 @@ struct PosterCard: View {
     var progress: Double?
     var isDimmed = false
 
+    /// The card's own: the title may be on several shelves, and `movie.id` may be new each time.
+    @State private var id = UUID()
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.posterSpace) private var posterSpace
 
     var body: some View {
         Button {
-            openRoute(.details(movie))
+            PosterGrowth.press(id)
+            openRoute(.details(MovieSimple(movieId: movie.movieId, name: movie.name, details: movie.details, poster: movie.poster, cat: movie.cat, info: movie.info, id: id)))
         } label: {
             SiteImage(url: CoverCache.shared[movie.movieId.id] ?? movie.poster, fallback: movie.poster, size: Metrics.poster)
                 .overlay(alignment: .bottom) {
@@ -110,6 +146,7 @@ struct PosterCard: View {
                 }
                 .opacity(isDimmed ? 0.55 : 1)
                 .clipShape(.rect(cornerRadius: Metrics.corner))
+                .posterSource(id, in: posterSpace)
                 // The rating and the bar lift with the poster.
                 .hoverEffect(.highlight)
             VStack(spacing: 4) {
