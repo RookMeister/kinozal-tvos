@@ -894,11 +894,20 @@ syncMac.settings[.moved] = ["41": ["at": 1_700_009_100]]
 syncMac.sync(syncDisk, 1_700_009_100_000)
 syncTV.sync(syncDisk, 1_700_009_101_000)
 expect([syncTV.settings[.reminder], syncTV.settings[.moved]], [["40": ["released": 1]], ["41": ["at": 1_700_009_100]]], "sync: an awaited title and a list by hand")
+expect(syncTV.sql("SELECT stamp FROM sync_records WHERE kind IN ('reminder', 'moved') ORDER BY kind DESC"), ["1700009100000", "1700009100000"], "sync: an awaited title has the time it was noticed at")
 syncTV.settings[.reminder] = [:]
 syncTV.settings[.moved] = [:]
 syncTV.sync(syncDisk, 1_700_009_200_000)
 syncMac.sync(syncDisk, 1_700_009_201_000)
 expect([syncMac.settings[.reminder], syncMac.settings[.moved]], [[:], [:]], "sync: both taken back")
+
+// One from before the first exchange gives way to what the others have.
+let syncAwaiting = SyncDevice("box")
+syncAwaiting.settings[.reminder] = ["40": ["released": 2]]
+syncAwaiting.look(1_700_009_300_000)
+expect(syncAwaiting.sql("SELECT stamp FROM sync_records WHERE kind = 'reminder'"), ["1"], "sync: an awaited title from before the first exchange")
+for file in syncDisk.files.values { syncAwaiting.take(file.records, 1_700_009_301_000) }
+expect(syncAwaiting.settings[.reminder], [:], "sync: and it gives way to the others")
 
 // A lost database doesn't take the history of the others with it, and gets its own back.
 let syncNew = SyncDevice("mac")

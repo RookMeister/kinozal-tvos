@@ -46,6 +46,11 @@ enum SyncJournal {
 
         /// Taken back by the user, it's taken back everywhere; the others go by their times.
         fileprivate var isTakenBack: Bool { [.edit, .reminder, .moved].contains(self) }
+
+        /// When a record not seen before was made, in ms.
+        fileprivate var made: String {
+            self == .reminder ? noticed : "CAST(COALESCE(json_extract(t.value, '$.madeAt'), json_extract(t.value, '$.at'), 0) * 1000 AS INTEGER)"
+        }
     }
 
     /// The kinds a record without content is told of: taken back.
@@ -64,6 +69,9 @@ enum SyncJournal {
         var content: String { "json_object(\(columns.map { "'\($0)', t.\($0)" }.joined(separator: ", ")))" }
     }
 
+    /// For what has no time of its own: when it's noticed; from before the first exchange, it gives way to any other.
+    private static let noticed = "CASE WHEN EXISTS (SELECT 1 FROM sync_places p WHERE p.account = a.id) THEN i.now ELSE 1 END"
+
     private static let tables = [
         Table(
             kind: "viewing", name: "viewings",
@@ -75,10 +83,9 @@ enum SyncJournal {
             columns: ["titleId", "path", "name", "fileName", "poster", "isSeries", "season", "episode", "caption", "endedAt", "isSiteDay", "minutes", "standing"],
             made: "1", known: ("standing", ["under", "over", "recap", "length"])
         ),
-        // They have no time of their own: those from before the first exchange give way to any other.
         Table(
             kind: "choice", name: "select_positions", columns: ["acting", "season", "episode", "subtitles"],
-            made: "CASE WHEN EXISTS (SELECT 1 FROM sync_places p WHERE p.account = a.id) THEN i.now ELSE 1 END"
+            made: noticed
         ),
     ]
 
@@ -109,7 +116,7 @@ enum SyncJournal {
                 INSERT INTO sync_records (account, kind, id, stamp, content, waiting)
                 SELECT a.id, '\(setting.rawValue)', t.key,
                     CASE WHEN s.id IS NULL
-                        THEN MAX(1, MIN(i.now, CAST(COALESCE(json_extract(t.value, '$.madeAt'), json_extract(t.value, '$.at'), 0) * 1000 AS INTEGER)))
+                        THEN MAX(1, MIN(i.now, \(setting.made)))
                         ELSE MAX(i.now, s.stamp + 1) END,
                     t.value, 1
                 FROM i CROSS JOIN json_each(i.settings) t CROSS JOIN \(active) a
