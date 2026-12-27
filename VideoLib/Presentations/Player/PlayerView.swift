@@ -78,13 +78,17 @@ private struct PlayerScreen: UIViewControllerRepresentable {
 
     @MainActor final class Coordinator {
         var shown: PlayerChoices?
+        let swipe: SwipeToScrub
+
+        init(_ player: AVPlayer) { swipe = SwipeToScrub(player) }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(model.player) }
 
-    func makeUIViewController(context _: Context) -> AVPlayerViewController {
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = model.player
+        context.coordinator.swipe.attach(to: controller.view)
         if model.isSeries {
             let episodes = UIHostingController(rootView: PlayerEpisodesView(model: model))
             episodes.title = "Серии"
@@ -126,6 +130,48 @@ private struct PlayerScreen: UIViewControllerRepresentable {
         }
         return menus
     }
+}
+
+/// tvOS moves along the timeline by the finger only while the film is paused. Here a long swipe to the side while it plays
+/// pauses it, and the timeline is under the finger; «Назад» or the center go on as they always do.
+@MainActor
+private final class SwipeToScrub: NSObject, UIGestureRecognizerDelegate {
+    /// Of the screen's 1920: a finger resting on the remote or brushing it moves less.
+    private static let distance: CGFloat = 350
+
+    private let player: AVPlayer
+    private weak var view: UIView?
+    private var isTaken = false
+
+    init(_ player: AVPlayer) { self.player = player }
+
+    func attach(to view: UIView) {
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(moved))
+        pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+        pan.cancelsTouchesInView = false
+        pan.delegate = self
+        view.addGestureRecognizer(pan)
+        self.view = view
+    }
+
+    @objc private func moved(_ pan: UIPanGestureRecognizer) {
+        if pan.state == .began { isTaken = false }
+        guard pan.state == .began || pan.state == .changed, !isTaken, player.timeControlStatus == .playing else { return }
+        let way = pan.translation(in: pan.view)
+        // Up or down is for the player's panels: the whole swipe, wherever it turns.
+        if abs(way.y) > 150, abs(way.y) > abs(way.x) { return isTaken = true }
+        guard abs(way.x) > Self.distance, abs(way.x) > abs(way.y) * 3, isFilmInFocus else { return }
+        isTaken = true
+        player.pause()
+    }
+
+    /// Not a panel or a menu of the player's: there the swipe goes from button to button.
+    private var isFilmInFocus: Bool {
+        guard let view, let focused = UIFocusSystem.focusSystem(for: view)?.focusedItem else { return false }
+        return String(describing: type(of: focused)).contains("FocusContainer")
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
 }
 
 private extension PlayerChoices {

@@ -230,7 +230,7 @@ final class PlayerModel {
         unload()
         isLoading = true
         guard !movie.needPremium else { return fail("Это можно смотреть только с Premium.") }
-        guard let urls = movie.getClosestTo(quality: quality)?.compactMap(\.hls), let stream = StreamItem(urls: urls, subtitles: movie.subtitles, thumbnails: movie.thumbnails) else {
+        guard let urls = movie.getClosestTo(quality: quality)?.compactMap(\.hls), let stream = StreamItem(urls: urls, subtitles: movie.subtitles, thumbnails: movie.thumbnails, start: startPlace) else {
             return fail("Для этого видео нет доступного качества.")
         }
         self.stream = stream
@@ -322,20 +322,30 @@ final class PlayerModel {
         }
     }
 
+    /// Where to start from, before the stream's length is known: it's then loaded from there at once.
+    private var startPlace: @Sendable () async -> Double {
+        let (start, voiceId, key) = (start, acting.voiceId, Viewing.itemKey(season?.seasonId, episode?.episodeId))
+        return {
+            switch start {
+            case let .at(seconds):
+                return seconds
+            case let .saved(acting):
+                let place = Viewing.latest(await ViewingLog.played(voiceId), acting: acting)[key]?.place ?? 0
+                // In the first seconds or watched: from the start.
+                return place < ViewingRule.leastPlace || place >= ViewingRule.watched ? 0 : place
+            }
+        }
+    }
+
     private func begin(_ item: AVPlayerItem) async {
-        var position: Double
-        switch start {
-        case let .at(seconds):
-            position = seconds
-        case let .saved(acting):
-            let played = Viewing.latest(await ViewingLog.played(self.acting.voiceId), acting: acting)
-            position = played[Viewing.itemKey(season?.seasonId, episode?.episodeId)]?.place ?? 0
-            // In the first seconds, in the credits or watched: from the start.
-            if position < ViewingRule.leastPlace || position >= ViewingRule.watched || position > (duration ?? .infinity) - ViewingRule.credits { position = 0 }
+        var position = await startPlace()
+        if case .saved = start {
+            // In the credits: from the start too.
+            if position > (duration ?? .infinity) - ViewingRule.credits { position = 0 }
             if position >= ViewingRule.least { say("Продолжаем с \(position.clock)") }
         }
         guard !Task.isCancelled, item === player.currentItem else { return }
-        if position > 0 {
+        if abs(player.currentTime().seconds - position) > 1 {
             // Before it plays, so the picture doesn't flash the start.
             _ = await player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             guard !Task.isCancelled, item === player.currentItem else { return }

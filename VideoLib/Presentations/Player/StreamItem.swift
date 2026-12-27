@@ -11,9 +11,9 @@ struct StreamItem {
     /// The asset holds it weakly.
     private let loader: PlaylistResourceLoader
 
-    init?(urls: [URL], subtitles: [MovieSubtitles], thumbnails: String?) {
+    init?(urls: [URL], subtitles: [MovieSubtitles], thumbnails: String?, start: @escaping @Sendable () async -> Double) {
         guard let url = urls.first?.replaceURLScheme(with: PlaylistResourceLoader.mainScheme) else { return nil }
-        loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles, thumbnails: thumbnails)
+        loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles, thumbnails: thumbnails, start: start)
         let asset = AVURLAsset(url: url)
         asset.resourceLoader.setDelegate(loader, queue: loader.queue)
         item = AVPlayerItem(asset: asset)
@@ -31,13 +31,15 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
     private let urls: [URL]
     private let subtitles: [MovieSubtitles]
     private let previews: Task<ScrubPreviews?, Never>
+    private let start: @Sendable () async -> Double
 
     private var m3u8Data: Data?
     private var playlistDuration: Double = 0.0
 
     let queue = DispatchQueue(label: "resourceLoader")
 
-    init(urls: [URL], subtitles: [MovieSubtitles], thumbnails: String?) {
+    init(urls: [URL], subtitles: [MovieSubtitles], thumbnails: String?, start: @escaping @Sendable () async -> Double) {
+        self.start = start
         self.urls = urls
         self.subtitles = subtitles
         previews = Task {
@@ -85,9 +87,12 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
 
                 processPlaylist(string, url)
                 let pending = Pending(request: request)
-                Task { [previews] in
+                Task { [previews, start] in
                     let line = await previews.value?.playlistLine
-                    self.queue.async { self.finishRequestWithMainPlaylist(pending.request, previews: line) }
+                    let place = await start()
+                    // Else the player first loads the beginning, and only then where it goes on from.
+                    let from = place > 0 ? String(format: "#EXT-X-START:TIME-OFFSET=%.1f,PRECISE=YES", locale: Locale(identifier: "en_US_POSIX"), place) : nil
+                    self.queue.async { self.finishRequestWithMainPlaylist(pending.request, extra: [from, line]) }
                 }
             }
 
@@ -152,8 +157,8 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
         let request: AVAssetResourceLoadingRequest
     }
 
-    private func finishRequestWithMainPlaylist(_ request: AVAssetResourceLoadingRequest, previews: String?) {
-        guard !request.isCancelled, let data = createMainm3u8(previews: previews).data(using: .utf8) else {
+    private func finishRequestWithMainPlaylist(_ request: AVAssetResourceLoadingRequest, extra: [String?]) {
+        guard !request.isCancelled, let data = createMainm3u8(extra: extra.compactMap { $0 }).data(using: .utf8) else {
             return
         }
 
@@ -161,7 +166,7 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
         request.finishLoading()
     }
 
-    private func createMainm3u8(previews: String?) -> String {
+    private func createMainm3u8(extra: [String]) -> String {
         """
         #EXTM3U
         \(subtitles
@@ -169,7 +174,7 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
             }
             .joined(separator: "\n"))
         \(subtitles.isEmpty ? "#EXT-X-STREAM-INF:BANDWIDTH=1280000,CLOSED-CAPTIONS=NONE\nfragmentsm3u8://foo" : "#EXT-X-STREAM-INF:BANDWIDTH=1280000,SUBTITLES=\"subs\",CLOSED-CAPTIONS=NONE\nfragmentsm3u8://foo")
-        \(previews ?? "")
+        \(extra.joined(separator: "\n"))
         """
     }
 
