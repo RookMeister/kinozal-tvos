@@ -29,6 +29,8 @@ struct SyncServer: Codable, Sendable {
 
     enum Failure: Error {
         case unreachable
+        /// No such name: a slip in the address.
+        case unknownAddress
         /// It doesn't know this device, or no longer does.
         case unauthorized
         case badCode
@@ -37,7 +39,8 @@ struct SyncServer: Codable, Sendable {
 
         var text: String {
             switch self {
-            case .unreachable: "Сервер не отвечает. Проверьте интернет и адрес"
+            case .unreachable: "Сервер не отвечает. Возможно, его не пускает сеть, к которой подключена приставка"
+            case .unknownAddress: "Такого адреса нет. Сверьте его с тем, что показывает Mac"
             case .unauthorized: "Сервер не знает это устройство. Подключите его заново по коду"
             case .badCode: "Код не подошёл: он действует десять минут и только один раз"
             case let .strange(status): "Сервер ответил не так, как ожидалось (\(status))"
@@ -89,7 +92,12 @@ struct SyncServer: Codable, Sendable {
         request.httpBody = body
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        guard let (data, response) = try? await session.data(for: request) else { throw Failure.unreachable }
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw (error as? URLError)?.code == .cannotFindHost ? Failure.unknownAddress : Failure.unreachable
+        }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return data
         case 401: throw Failure.unauthorized
