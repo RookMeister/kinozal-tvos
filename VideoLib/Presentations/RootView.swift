@@ -107,6 +107,8 @@ struct RootView: View {
                 .environment(\.kpWatchHistory, history)
                 .environment(\.openRoute, openRoute)
                 .environment(\.posterSpace, posterSpace)
+                // On the destination itself: from inside it the stack may not see it.
+                .grownFromPoster(card(of: pathStore), in: posterSpace)
             }
         } else {
             OnboardingView()
@@ -183,12 +185,16 @@ struct RootView: View {
         switch store.case {
         case let .details(store):
             DetailsView(store: store)
-                .grownFromPoster(store.card, in: posterSpace)
         case let .list(store):
             ListView(store: store)
         case let .person(store):
             PersonView(store: store)
         }
+    }
+
+    /// The card a title's page was opened from.
+    private func card(of store: StoreOf<AppFeature.Path>) -> UUID? {
+        if case let .details(store) = store.case { store.card } else { nil }
     }
 
     private var openRoute: OpenRoute {

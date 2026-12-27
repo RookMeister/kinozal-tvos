@@ -29,7 +29,6 @@ final class PlayerModel {
     private(set) var movie: MovieVideo
     private(set) var quality: String
 
-    /// Between two streams.
     /// The stream is being asked for. From when the player has it, the wheel is the system's.
     private(set) var isLoading = true
     private(set) var error: String?

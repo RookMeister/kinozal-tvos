@@ -40,8 +40,8 @@ extension View {
     }
 
     @ViewBuilder
-    func grownFromPoster(_ id: UUID, in space: Namespace.ID) -> some View {
-        if PosterGrowth.wasPressed(id) {
+    func grownFromPoster(_ id: UUID?, in space: Namespace.ID) -> some View {
+        if let id, PosterGrowth.wasPressed(id) {
             navigationTransition(.zoom(sourceID: id, in: space))
         } else {
             self
