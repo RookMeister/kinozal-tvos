@@ -71,14 +71,21 @@ struct ArtHeader<Content: View>: View {
     }
 }
 
-/// The year, the countries, the genres, the ratings: in two lines when it's long.
+/// The year, the countries, the genres, the ratings: the ratings go under the rest when it's all too long for a line.
 struct FactsLine: View {
     let details: MovieDetailed
 
     var body: some View {
-        Text(verbatim: details.factsLine)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
+        let (facts, ratings) = (details.factsLine, details.ratingsLine)
+        ViewThatFits(in: .horizontal) {
+            Text(verbatim: [facts, ratings].filter { !$0.isEmpty }.joined(separator: " · "))
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: facts).lineLimit(2)
+                if !ratings.isEmpty { Text(verbatim: ratings).lineLimit(1) }
+            }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.secondary)
     }
 }

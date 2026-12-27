@@ -8,7 +8,7 @@ extension MovieDetailed {
         return String(releaseDate[range])
     }
 
-    /// «2024 · США, Великобритания · Драма, Триллер · 2 ч 4 мин · 16+ · IMDb 8.1 · КП 7.9».
+    /// «2024 · США, Великобритания · Драма, Триллер · 2 ч 4 мин · 16+».
     var factsLine: String {
         var facts: [String] = []
         if let year = displayYear { facts.append(year) }
@@ -18,13 +18,16 @@ extension MovieDetailed {
             facts.append(duration >= 60 ? "\(duration / 60)\u{a0}ч\u{a0}\(duration % 60)\u{a0}мин" : "\(duration)\u{a0}мин")
         }
         if let ageRestriction, !ageRestriction.isEmpty { facts.append(ageRestriction) }
-        // Too long for a line, it breaks before the ratings and not inside them.
+        return facts.joined(separator: " · ")
+    }
+
+    /// «IMDb 8.1 · КП 7.9».
+    var ratingsLine: String {
         var ratings: [String] = []
         if let imdbRating { ratings.append("IMDb\u{a0}\(Self.text(imdbRating.value))") }
         if let kpRating { ratings.append("КП\u{a0}\(Self.text(kpRating.value))") }
         if imdbRating == nil, kpRating == nil, let rating { ratings.append("Сайт\u{a0}\(Self.text(rating))") }
-        if !ratings.isEmpty { facts.append(ratings.joined(separator: "\u{a0}·\u{a0}")) }
-        return facts.joined(separator: " · ")
+        return ratings.joined(separator: " · ")
     }
 
     private static func text(_ rating: Float) -> String { String(format: "%.1f", rating) }
