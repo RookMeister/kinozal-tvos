@@ -1,8 +1,8 @@
 import Foundation
 
 /// КиноЗал: the site's schedule of a series from the season it's watched in, kept between launches: for «Скоро
-/// выйдет», and for whether a season is over («Досмотреть» only says there's nothing more to play). A season's schedule
-/// is there whole from the start, so it's read once.
+/// выйдет», and for whether a season is over («Досмотреть» only says there's nothing more to play). The site may
+/// add to a season's schedule as it goes, so one that has run out is read again.
 struct SeasonAiring: Codable, Hashable, Sendable {
     struct Episode: Codable, Hashable, Sendable {
         let season: Int
@@ -17,11 +17,20 @@ struct SeasonAiring: Codable, Hashable, Sendable {
     let season: Int
     /// The dated episodes of this season and the ones after it.
     let episodes: [Episode]
+    /// When the site's page was read; nil in what older versions kept.
+    var readAt: Date?
 
     /// Days an aired episode may take to reach the site (a voice-over still on its way).
     private static let arrivalDays = 30
     /// Days «Скоро выйдет» waits for an aired episode the site doesn't have yet.
     private static let lateDays = 7
+
+    /// Whether the site is to be asked again: another season, or nothing in it is still to come (once a day).
+    func isOutdated(season: Int, now: Date, calendar: Calendar = .current) -> Bool {
+        if season != self.season { return true }
+        let today = calendar.startOfDay(for: now)
+        return !episodes.contains { $0.day >= today } && readAt.map { now.timeIntervalSince($0) >= 86400 } ?? true
+    }
 
     /// Whether the season goes on after the episode you're on.
     func continues(after place: EpisodePlace, now: Date) -> Bool {

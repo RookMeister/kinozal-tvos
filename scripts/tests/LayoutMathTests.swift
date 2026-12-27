@@ -96,6 +96,12 @@ expect(coming.upcoming(after: at4, now: today, calendar: utc).map(\.name), [nil,
 expect(coming.upcoming(after: EpisodePlace(season: 2, episode: 5), now: today, calendar: utc).first?.title, "2 сезон, 6 серия", "today's already watched")
 expect(coming.late(after: EpisodePlace(season: 2, episode: 3), now: today, calendar: utc)?.title, "2 сезон, 4 серия", "aired two days ago")
 expect(coming.late(after: at4, now: today, calendar: utc), nil, "nothing aired past it")
+expect(coming.isOutdated(season: 2, now: today, calendar: utc), false, "a schedule with episodes ahead is kept")
+expect(coming.isOutdated(season: 3, now: today, calendar: utc), true, "another season's schedule is read")
+var ranOut = SeasonAiring(season: 2, episodes: [on(2, 4, -8)])
+expect(ranOut.isOutdated(season: 2, now: today, calendar: utc), true, "a schedule that ran out is read again")
+ranOut.readAt = today.addingTimeInterval(-3600)
+expect(ranOut.isOutdated(season: 2, now: today, calendar: utc), false, "not twice a day")
 expect(SeasonAiring(season: 2, episodes: [on(2, 4, -8)]).late(after: EpisodePlace(season: 2, episode: 3), now: today, calendar: utc), nil, "aired too long ago")
 expect(EpisodeRelease.grouped([on(1, 1, 0, "相棒")]).first?.name, nil, "a name nobody here reads")
 let dates = utc

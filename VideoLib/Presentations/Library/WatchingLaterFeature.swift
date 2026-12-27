@@ -358,13 +358,13 @@ struct WatchingLaterFeature {
     }
 
     /// Reads the schedules of the series being watched, one page at a time: only those still coming out and played in
-    /// the last two months, and once a season.
+    /// the last two months, and once a season while there are episodes ahead in it.
     private func checkSeasons(_ movies: [MovieWatchLater]) -> Effect<Action> {
         let now = self.now
         let known = Defaults[.seasonsAiring]
         let due = movies.compactMap { movie -> (id: String, movieId: String, season: Int)? in
             guard !movie.watched, !movie.hasEnded, let id = movie.watchLaterId.id, let place = movie.place,
-                  known[id]?.season != place.season,
+                  known[id]?.isOutdated(season: place.season, now: now) ?? true,
                   let date = ActivityDate.parse(movie.date, now: now),
                   WatchingSegment.isRecent(date, now: now)
             else { return nil }
@@ -376,7 +376,8 @@ struct WatchingLaterFeature {
             for (index, title) in due.enumerated() {
                 if index > 0 { try await BrowsePace.next() }
                 guard let details = try? await getMovieDetailsUseCase(movieId: title.movieId) else { continue }
-                let airing = EpisodeSchedule(details.schedule).airing(season: title.season)
+                var airing = EpisodeSchedule(details.schedule).airing(season: title.season)
+                airing.readAt = now
 
                 await send(.seasonChecked(title.id, airing), animation: .easeInOut)
             }
