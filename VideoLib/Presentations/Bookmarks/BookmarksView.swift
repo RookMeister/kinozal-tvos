@@ -24,6 +24,7 @@ struct BookmarksView: View {
                                 EmptyMessage(text: "В папке пусто", symbol: "bookmark")
                             } else {
                                 grid(movies)
+                                NextPageFooter(pagination: store.paginationState) { store.send(.loadMore) }
                             }
                         }
                     }
@@ -83,7 +84,7 @@ struct BookmarksView: View {
                         }
                     }
                     .onAppear {
-                        if movies.suffix(12).contains(where: { $0.id == movie.id }) { store.send(.loadMore) }
+                        if store.paginationState == .idle, movies.suffix(12).contains(where: { $0.id == movie.id }) { store.send(.loadMore) }
                     }
             }
         }

@@ -103,7 +103,7 @@ struct SearchFeature {
                 return load(query: query, page: state.page, isInitial: true)
 
             case .loadMore:
-                guard state.paginationState == .idle, !state.loadedQuery.isEmpty else { return .none }
+                guard state.paginationState == .idle || state.paginationState.isRetryable, !state.loadedQuery.isEmpty else { return .none }
 
                 state.paginationState = .loading
 

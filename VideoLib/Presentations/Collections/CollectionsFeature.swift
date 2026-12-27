@@ -38,7 +38,7 @@ struct CollectionsFeature {
                 return load(page: state.page, isInitial: true)
 
             case .loadMore:
-                guard state.paginationState == .idle else { return .none }
+                guard state.paginationState == .idle || state.paginationState.isRetryable else { return .none }
 
                 state.paginationState = .loading
 

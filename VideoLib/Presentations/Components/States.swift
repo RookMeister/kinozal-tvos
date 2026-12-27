@@ -1,3 +1,4 @@
+import Alamofire
 import Defaults
 import Dependencies
 import SwiftUI
@@ -144,5 +145,31 @@ struct SiteClosedBar: View {
         .padding(.horizontal, 30)
         .padding(.vertical, 16)
         .background(.regularMaterial, in: .capsule)
+    }
+}
+
+extension DataPaginationState {
+    /// The next page didn't come because of the connection or the site itself: it may come if asked again. Past the last
+    /// page the site answers with an error of its own, and there's nothing more to ask for.
+    var isRetryable: Bool {
+        guard let error = error?.asAFError else { return false }
+        return error.isSessionTaskError || (error.responseCode ?? 0) >= 500
+    }
+}
+
+/// Under a grid: the next page is on its way, or didn't come and may be asked for again.
+struct NextPageFooter: View {
+    let pagination: DataPaginationState
+    let retry: () -> Void
+
+    var body: some View {
+        if pagination == .loading {
+            ProgressView().frame(maxWidth: .infinity)
+        } else if pagination.isRetryable {
+            Button("Загрузить ещё", action: retry)
+                .frame(maxWidth: .infinity)
+                // The whole width takes the focus coming down from any poster.
+                .focusSection()
+        }
     }
 }
