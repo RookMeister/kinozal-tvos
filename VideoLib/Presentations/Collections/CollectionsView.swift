@@ -14,7 +14,7 @@ struct CollectionsView: View {
             store.send(.reload)
         } content: { collections in
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.picture.width), spacing: Metrics.gap, alignment: .top)], spacing: Metrics.rowGap) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.picture.width), spacing: Metrics.gap, alignment: .top)], spacing: Metrics.gridGap) {
                     ForEach(collections) { collection in
                         Button {
                             openRoute(.collection(collection))

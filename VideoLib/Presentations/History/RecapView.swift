@@ -133,13 +133,13 @@ private struct RecapContent: View {
             .font(.caption)
             Text(verbatim: value)
                 .font(.title3.bold().monospacedDigit())
+                .minimumScaleFactor(0.6)
             // Kept empty where there's nothing to say, so that the tiles are of one height.
             Text(verbatim: detail ?? " ")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
         .recapPanel()
         .accessibilityElement(children: .combine)
     }
@@ -319,7 +319,7 @@ private struct RecapCalendar: View {
     private static let gap: CGFloat = 4
     private static let square: CGFloat = 24
     private static let names: CGFloat = 40
-    private static let top: CGFloat = 28
+    private static let top: CGFloat = 32
 
     var body: some View {
         let seconds = Dictionary(bars.map { ($0.date, $0.seconds) }) { $0 + $1 }.filter { $0.key >= period.start && $0.key < period.end }
@@ -361,7 +361,7 @@ private struct RecapCalendar: View {
                     .frame(height: size)
             }
         }
-        .font(.system(size: 18))
+        .font(.caption2)
         .foregroundStyle(.secondary)
         .frame(width: Self.names - Self.gap, alignment: .leading)
     }
@@ -373,7 +373,7 @@ private struct RecapCalendar: View {
         let start = days.first { calendar.component(.day, from: $0) == 1 }
             ?? (isFirst ? days.first.flatMap { calendar.component(.day, from: $0) <= 15 ? $0 : nil } : nil)
         return Text(verbatim: start?.russian(.dateTime.month(.abbreviated)) ?? "")
-            .font(.system(size: 18))
+            .font(.caption2)
             .foregroundStyle(.secondary)
             .fixedSize()
             .frame(width: size, height: Self.top, alignment: .leading)
