@@ -1,5 +1,4 @@
 import Defaults
-import SQLiteData
 import SwiftUI
 
 /// The lines an action is about: one, or a series' of a day.
@@ -14,10 +13,18 @@ struct HistoryChosen: Identifiable {
     }
 }
 
-/// «История»: what was watched and when, by day, the latest first; a series' episodes of a day are one line. Holding a line
-/// down offers to show its episodes, change the date or delete it. And «Итоги», what it adds up to.
+/// «История»: what was watched and when, by day, the latest first; a series' episodes of a day are one line, which
+/// opens into them. Holding a line down offers to open the title's page, change the date or delete it.
 struct HistoryView: View {
-    private enum Part { case viewings, recap }
+    var body: some View {
+        HistorySource { HistoryList(content: $0, version: $1) }
+    }
+}
+
+private struct HistoryList: View {
+    let content: HistoryContent
+    /// How many times it was put together.
+    let version: Int
 
     /// What the list is put together for.
     private struct Ask: Equatable {
@@ -53,22 +60,13 @@ struct HistoryView: View {
         }
     }
 
-    @FetchAll(Viewing.where { !$0.isDeleted }.order { $0.endedAt.desc() }) private var viewings: [Viewing]
-    @FetchAll(PastViewing.all) private var past: [PastViewing]
-    @Default(.originalNames) private var originals
-    @Default(.historyEdits) private var edits
     @Default(.historyAccount) private var account
     @Environment(\.openRoute) private var openRoute
 
-    @State private var part = Part.viewings
     @State private var filter = Filter.all
     /// nil until it's put together for the first time.
-    @State private var content: HistoryContent?
-    /// How many times it was.
-    @State private var version = 0
     @State private var shown: HistoryShown?
     @State private var asked: Ask?
-    @State private var changes = 0
     /// How many rows are on the page: at each press the remote's focus is looked for among all of them, and with the
     /// whole history there that takes seconds.
     @State private var limit = Self.portion
@@ -80,8 +78,8 @@ struct HistoryView: View {
 
     var body: some View {
         Group {
-            if let content, let shown {
-                if content.all.isEmpty, !content.hasPast {
+            if let shown {
+                if content.all.isEmpty {
                     EmptyMessage(text: "Здесь появится всё, что вы посмотрите", symbol: "clock")
                 } else {
                     page(content, shown)
@@ -92,10 +90,8 @@ struct HistoryView: View {
                     .focusable()
             }
         }
-        .background { journalWatcher }
         .onChange(of: account, initial: true) { list.use(account) }
         .task(id: Ask(filter: filter, query: list.query, version: version)) { await show() }
-        .task(id: changes) { await load() }
         .fullScreenCover(item: $redated) { HistoryDatePage(chosen: $0) }
         .confirmationDialog("Удалить из «Истории»?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleted) { chosen in
             Button(chosen.lines.count > 1 ? "Удалить: \(chosen.lines.count)" : "Удалить", role: .destructive) { delete(chosen) }
@@ -103,15 +99,6 @@ struct HistoryView: View {
         } message: { chosen in
             Text(verbatim: "\(chosen.fullName)\n\n\(chosen.lines.count == 1 ? "Запись пропадёт" : "Записи этого дня пропадут") из «Истории» и «Итогов». Галочки и место просмотра останутся, на сайте и в MyShows ничего не изменится.")
         }
-    }
-
-    // Apart from the page: one long chain takes the compiler seconds.
-    private var journalWatcher: some View {
-        Color.clear
-            .onChange(of: viewings) { changes += 1 }
-            .onChange(of: past) { changes += 1 }
-            .onChange(of: originals) { changes += 1 }
-            .onChange(of: edits) { changes += 1 }
     }
 
     private var isDeleting: Binding<Bool> {
@@ -126,20 +113,8 @@ struct HistoryView: View {
 
     // MARK: Putting it together
 
-    /// Away from the screen: it may be thousands of lines.
-    private func load() async {
-        // Several changes at once are one.
-        if content != nil { try? await Task.sleep(for: .milliseconds(200)) }
-        guard !Task.isCancelled else { return }
-        let (viewings, past) = (viewings, past)
-        let new = await Task.detached(priority: .userInitiated) { HistoryContent(viewings: viewings, past: past) }.value
-        guard !Task.isCancelled else { return }
-        content = new
-        version += 1
-    }
-
     private func show() async {
-        guard let content else { return }
+        let content = content
         let ask = Ask(filter: filter, query: list.query, version: version)
         // While it's typed.
         if let asked, asked.query != ask.query, !ask.query.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
@@ -160,29 +135,19 @@ struct HistoryView: View {
     private func page(_ content: HistoryContent, _ shown: HistoryShown) -> some View {
         MediaList {
             HStack(spacing: 30) {
-                Picker("Раздел", selection: $part) {
-                    Text("Просмотры").tag(Part.viewings)
-                    Text("Итоги").tag(Part.recap)
-                }
-                if part == .viewings {
-                    Picker("Что", selection: $filter) {
-                        // Nothing of a kind: nothing is said of it.
-                        ForEach(Filter.allCases.filter { $0 == filter || $0.count(content.counts) > 0 }) {
-                            Text(verbatim: "\($0.title) · \($0.count(content.counts).grouped)").tag($0)
-                        }
+                Picker("Что", selection: $filter) {
+                    // Nothing of a kind: nothing is said of it.
+                    ForEach(Filter.allCases.filter { $0 == filter || $0.count(content.counts) > 0 }) {
+                        Text(verbatim: "\($0.title) · \($0.count(content.counts).grouped)").tag($0)
                     }
-                    TextField("Поиск в истории", text: $list.query)
-                        .autocorrectionDisabled()
                 }
+                TextField("Поиск в истории", text: $list.query)
+                    .autocorrectionDisabled()
             }
             .pickerStyle(.menu)
             .focusSection()
 
-            if part == .recap {
-                RecapView(content: content)
-            } else {
-                days(shown)
-            }
+            days(shown)
         }
     }
 
@@ -287,14 +252,19 @@ struct HistoryView: View {
     private func entry(_ entry: HistoryEntry<HistoryLine>, isOpen: Bool) -> some View {
         if let line = entry.items.last {
             MediaRow(title: line.name, detail: entry.isGroup ? entry.text : line.detail, poster: line.poster) {
-                // With no page on the site a series still has its episodes to show.
-                if let movie = line.movie { openRoute(.details(movie)) } else if entry.isGroup { toggle(entry) }
+                if entry.isGroup { toggle(entry) } else if let movie = line.movie { openRoute(.details(movie)) }
             } trailing: {
                 Text(verbatim: entry.isGroup ? entry.facts() : line.facts)
-            }
-            .contextMenu {
                 if entry.isGroup {
-                    Button(isOpen ? "Скрыть серии" : "Показать серии") { toggle(entry) }
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityValue(entry.isGroup ? isOpen ? "Раскрыто" : "Свёрнуто" : "")
+            .contextMenu {
+                if entry.isGroup, let movie = line.movie {
+                    Button("Открыть страницу сериала") { openRoute(.details(movie)) }
                 }
                 actions(entry.items)
             }
@@ -302,13 +272,23 @@ struct HistoryView: View {
     }
 
     private func episode(_ line: HistoryLine) -> some View {
-        MediaRow(title: line.detail, detail: "") {
+        Button {
             if let movie = line.movie { openRoute(.details(movie)) }
-        } trailing: {
-            Text(verbatim: line.facts)
+        } label: {
+            HStack {
+                Text(verbatim: line.detail)
+                Spacer(minLength: 40)
+                Text(verbatim: line.facts)
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .lineLimit(1)
         }
+        .buttonStyle(EpisodeButtonStyle())
         .contextMenu { actions([line]) }
+        // Its words stand under the series' name, and the lines closer than those of the list.
         .padding(.leading, 108)
+        .padding(.top, -14)
     }
 
     private func toggle(_ entry: HistoryEntry<HistoryLine>) {
@@ -341,6 +321,25 @@ private struct HeadingButtonStyle: ButtonStyle {
                 .animation(.easeOut(duration: 0.15), value: isFocused)
                 // The words stand where the lines under them do.
                 .padding(.leading, -28)
+        }
+    }
+}
+
+/// An episode under its series: a plain line until the remote is on it, so that many fit the screen.
+private struct EpisodeButtonStyle: ButtonStyle {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { Line(configuration: configuration) }
+
+    private struct Line: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var isFocused
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 28)
+                .padding(.vertical, 14)
+                .background(.white.opacity(isFocused ? 0.2 : 0), in: .rect(cornerRadius: 14))
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
+                .animation(.easeOut(duration: 0.15), value: isFocused)
         }
     }
 }

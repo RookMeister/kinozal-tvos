@@ -153,6 +153,7 @@ struct RootView: View {
                 tab(.upcoming)
                 tab(.bookmarks)
                 tab(.history)
+                tab(.recap)
             }
             tab(.settings)
         }
@@ -195,6 +196,8 @@ struct RootView: View {
             BookmarksView(store: store.scope(state: \.bookmarks, action: \.bookmarks))
         case .history:
             HistoryView()
+        case .recap:
+            RecapView()
         case .upcoming:
             UpcomingView(store: store.scope(state: \.watchingLater, action: \.watchingLater))
         case .newEpisodes:

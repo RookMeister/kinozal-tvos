@@ -6,9 +6,17 @@ private extension Date {
     func russian(_ style: Date.FormatStyle) -> String { formatted(style.locale(Locale(identifier: "ru"))) }
 }
 
-/// «Итоги» in «История»: how much was watched over a month, a year or all the time, when, in which genres and
+/// «Итоги»: how much was watched over a month, a year or all the time, when, in which genres and
 /// voice-overs, and what most of all.
 struct RecapView: View {
+    var body: some View {
+        HistorySource { content, _ in
+            MediaList { RecapContent(content: content) }
+        }
+    }
+}
+
+private struct RecapContent: View {
     let content: HistoryContent
 
     @Default(.titleGenres) private var genres
