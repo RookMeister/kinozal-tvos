@@ -263,10 +263,11 @@ struct HistoryView: View {
 
 /// A heading that can be pressed: plain until the remote is on it.
 private struct HeadingButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Heading(configuration: configuration) }
+    // By its full name: the database library has a `Configuration` too.
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { Heading(configuration: configuration) }
 
     private struct Heading: View {
-        let configuration: Configuration
+        let configuration: ButtonStyleConfiguration
         @Environment(\.isFocused) private var isFocused
 
         var body: some View {
