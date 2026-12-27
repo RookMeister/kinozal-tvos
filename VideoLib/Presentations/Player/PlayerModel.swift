@@ -38,6 +38,8 @@ final class PlayerModel {
     private(set) var isEnding = false
     /// The last thing there was to play has ended: the player closes.
     private(set) var isFinished = false
+    /// It ended (see `isFinished`) or can't go on (see `error`).
+    @ObservationIgnored var onStop: (() -> Void)?
     /// Watched on this Apple TV, in any voice-over (see `LocalWatched`).
     private(set) var watchedHere = LocalWatched()
 
@@ -66,7 +68,8 @@ final class PlayerModel {
     @ObservationIgnored @Dependency(\.movieDetailsRepository) private var repository
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
 
-    init(_ data: PlayerData) {
+    /// - Parameter place: where it's on already, nil to start as chosen.
+    init(_ data: PlayerData, from place: Double? = nil) {
         details = data.details
         schedule = EpisodeSchedule(data.details.schedule)
         acting = data.selectedActing
@@ -75,7 +78,7 @@ final class PlayerModel {
         episode = data.selectedEpisode
         movie = data.movie
         quality = data.selectedQuality
-        start = data.startOver ? .at(0) : .saved(acting: data.selectedActing.translatorId)
+        start = if data.startOver { .at(0) } else if let place { .at(place) } else { .saved(acting: data.selectedActing.translatorId) }
         myShowsTitle = MyShowsItem(details: data.details, season: nil, episode: nil, acting: nil)
     }
 
@@ -100,6 +103,12 @@ final class PlayerModel {
     private var duration: Double? {
         guard let seconds = player.currentItem?.duration.seconds, seconds.isFinite, seconds > 0 else { return nil }
         return seconds
+    }
+
+    /// Where it is now, if it's the same episode or film.
+    func place(of data: PlayerData) -> Double? {
+        guard isPlaced, !isEnded, data.selectedSeason?.seasonId == season?.seasonId, data.selectedEpisode?.episodeId == episode?.episodeId else { return nil }
+        return time
     }
 
     private var isOwnHistory: Bool { account == nil || account == Defaults[.historyAccount] }
@@ -261,6 +270,7 @@ final class PlayerModel {
         unload()
         isLoading = false
         error = message
+        onStop?()
     }
 
     private func observe(_ item: AVPlayerItem) {
@@ -375,7 +385,9 @@ final class PlayerModel {
         guard !isEnded, isPlaced else { return }
         report(position: duration, isClosing: true)
         isEnded = true
-        if Defaults[.autoNextEpisode], next != nil { playNext() } else { isFinished = true }
+        if Defaults[.autoNextEpisode], next != nil { return playNext() }
+        isFinished = true
+        onStop?()
     }
 
     // MARK: Subtitles

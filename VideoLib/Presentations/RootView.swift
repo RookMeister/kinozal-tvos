@@ -26,6 +26,7 @@ struct RootView: View {
 
     var body: some View {
         watched
+            .playerStage()
             .fullScreenCover(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
                 SignInView(store: store)
             }
@@ -43,6 +44,7 @@ struct RootView: View {
             .onOpenURL { link in
                 guard let (id, plays) = TopShelfList.opened(link) else { return }
                 let movie = MovieSimple(movieId: id)
+                PlayerStage.shared.leave()
                 store.send(.shelfOpened(plays ? .watch(movie) : .details(movie)))
             }
     }
@@ -65,7 +67,11 @@ struct RootView: View {
                 if let shelf, TopShelfList.write(shelf) { TVTopShelfContentProvider.topShelfContentDidChange() }
             }
             // Signed in or out, or straight in to another account.
-            .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) { store.send(.loggedInChanged(isLoggedIn)) }
+            .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) { old, new in
+                // Before its page is gone. An account only now known by name is the same one.
+                if new == nil || old?.isEmpty == false { PlayerStage.shared.closeAll() }
+                store.send(.loggedInChanged(isLoggedIn))
+            }
             // Any page of the site says how much premium is left: when that no longer fits, it's checked.
             .onChange(of: isUserPremium) { _, days in
                 if isLoggedIn, (days != nil) != (premiumGate == .open) { store.send(.checkPremium) }
