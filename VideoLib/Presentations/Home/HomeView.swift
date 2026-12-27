@@ -60,15 +60,17 @@ private struct HeroHeader: View {
 
     var body: some View {
         // Down to the dots, so that with the first shelf in focus the buttons and the dots stay in sight.
-        ArtHeader(height: 0.84) { store.send(.heroVisible($0)) } content: {
+        ArtHeader(height: 0.86) { store.send(.heroVisible($0)) } content: {
             if let slide = store.slide {
                 HeroBanner(slide: slide, hasNext: store.slides.count > 1, hasPrevious: store.heroIndex > 0) { store.send(.heroTurned($0)) }
-                    .padding(.bottom, 90)
+                    .padding(.bottom, 110)
             }
         }
         .overlay(alignment: .bottom) {
             if store.slides.count > 1 {
                 HeroDots(count: store.slides.count, index: store.heroIndex, isTurning: !store.heroHidden)
+                    // Off the banner's edge, which is right here once the shelves are off it.
+                    .padding(.bottom, 36)
             }
         }
     }
@@ -96,10 +98,12 @@ private struct HeroStage: View {
                     let place = place(of: index)
                     // Only the one coming and the one leaving move; another going round to the far side isn't seen.
                     let isMoving = place == 0 || place == (store.isHeroBack ? 1 : -1)
-                    picture(slide)
+                    // The picture itself goes a little slower than its slide.
+                    picture(slide, shift: CGFloat(place) * width * -0.25)
                         .frame(width: width, height: Self.height)
+                        .clipped()
                         .offset(x: CGFloat(place) * width)
-                        .animation(isMoving ? .smooth(duration: 0.55) : nil, value: store.heroIndex)
+                        .animation(isMoving ? .timingCurve(0.4, 0, 0.1, 1, duration: 0.75) : nil, value: store.heroIndex)
                 }
             }
             // The first shelf lies on the banner's foot, and comes off it once the page is scrolled: the banner then ends right
@@ -119,11 +123,12 @@ private struct HeroStage: View {
         return ahead == count - 1 && ahead > 0 ? -1 : ahead
     }
 
-    private func picture(_ slide: HomeFeature.HeroSlide) -> some View {
+    private func picture(_ slide: HomeFeature.HeroSlide, shift: CGFloat) -> some View {
         ZStack(alignment: .topTrailing) {
             HeroPicture(url: slide.details.poster, processor: HeroPictures.colors)
             HeroPicture(url: slide.details.hposter.isEmpty ? slide.details.poster : slide.details.hposter, processor: HeroPictures.art(scale: scale))
                 .frame(width: ArtPicture.size.width, height: ArtPicture.size.height)
+                .offset(x: shift)
         }
     }
 }
@@ -207,6 +212,8 @@ private struct HeroBanner: View {
     private static let endWidth: CGFloat = 2
 
     @FocusState private var focus: Spot?
+    /// One swipe is one slide: what's left of it, still going, would turn another.
+    @State private var turnedAt = Date.distantPast
     @Environment(\.openRoute) private var openRoute
 
     private var movie: MovieSimple {
@@ -221,7 +228,7 @@ private struct HeroBanner: View {
                     .id(slide.id)
                     // Once the picture has moved in.
                     .transition(.asymmetric(
-                        insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.35)),
+                        insertion: .opacity.animation(.easeOut(duration: 0.35).delay(0.45)),
                         removal: .opacity.animation(.easeIn(duration: 0.15))
                     ))
             }
@@ -258,15 +265,21 @@ private struct HeroBanner: View {
                 switch new {
                 case .before:
                     focus = .watch
-                    if old == .watch { turn(-1) }
+                    if old == .watch { turnOnce(-1) }
                 case .after:
                     // Back on the button it came from: one more move turns to the next.
                     focus = .about
-                    if old == .about { turn(1) }
+                    if old == .about { turnOnce(1) }
                 default: break
                 }
             }
         }
+    }
+
+    private func turnOnce(_ step: Int) {
+        guard Date.now.timeIntervalSince(turnedAt) > 0.6 else { return }
+        turnedAt = .now
+        turn(step)
     }
 
     private func end(_ spot: Spot) -> some View {
