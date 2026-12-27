@@ -1,0 +1,52 @@
+# ── Never publish ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Local folders are excluded in .git/info/exclude. These patterns guard secrets wherever they turn up.
+
+# Signing and update keys: the Sparkle private key lives in the login keychain, never in this folder.
+*.priv
+*.p12
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.p8
+*.keychain*
+*ed25519*
+*.env
+.env*
+.netrc
+
+# ── Build output ──────────────────────────────────────────────────────────────────────────────────────────────────
+build/
+DerivedData/
+*.dmg
+*.zip
+*.xcarchive
+*.dSYM/
+*.dSYM.zip
+*.ipa
+
+# Swift Package Manager (Package.resolved inside the .xcodeproj stays tracked: it pins the versions).
+.build/
+.swiftpm/
+/Packages/
+
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# ── Scratch ───────────────────────────────────────────────────────────────────────────────────────────────────────
+.DS_Store
+._*
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+*.orig
+*.rej
+*.bak
+scratch/
+tmp/
