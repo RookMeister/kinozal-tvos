@@ -245,11 +245,6 @@ private struct DetailsActions: View {
 }
 
 private extension View {
-    /// The symbols differ in size, the round buttons with them don't.
-    func roundIcon() -> some View {
-        labelStyle(.iconOnly).frame(width: 40, height: 40)
-    }
-
     func focusCaption(_ text: String) -> some View { modifier(FocusCaption(text: text)) }
 }
 

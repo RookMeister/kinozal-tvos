@@ -173,3 +173,10 @@ struct NextPageFooter: View {
         }
     }
 }
+
+extension View {
+    /// The symbols differ in size, the round buttons with them don't.
+    func roundIcon() -> some View {
+        labelStyle(.iconOnly).frame(width: 40, height: 40)
+    }
+}

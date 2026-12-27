@@ -332,7 +332,7 @@ private struct HeroBanner: View {
                 Button {
                     openRoute(.details(movie))
                 } label: {
-                    Label("Подробнее", systemImage: "info").labelStyle(.iconOnly)
+                    Label("Подробнее", systemImage: "info").roundIcon()
                 }
                 .buttonBorderShape(.circle)
                 .focused($focus, equals: .about)
