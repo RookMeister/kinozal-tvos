@@ -41,6 +41,8 @@ struct SettingsView: View {
                 Picker("Качество", selection: $quality) {
                     ForEach(DefaultQuality.allCases.filter { $0 != .ask }) { Text($0.localizedKey).tag($0) }
                 }
+                // A form's own style opens the choices as a page, on a stack that takes only the app's pages.
+                .pickerStyle(.menu)
                 Toggle("Включать следующую серию", isOn: $autoNextEpisode)
             }
 
