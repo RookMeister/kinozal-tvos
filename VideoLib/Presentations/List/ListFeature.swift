@@ -118,7 +118,7 @@ struct ListFeature {
                 return load(state, isInitial: true)
 
             case .loadMore:
-                guard state.paginationState == .idle, !state.isCustomMovies, !state.isCategory(.hot) else { return .none }
+                guard state.paginationState == .idle || state.paginationState.isRetryable, !state.isCustomMovies, !state.isCategory(.hot) else { return .none }
 
                 state.paginationState = .loading
 

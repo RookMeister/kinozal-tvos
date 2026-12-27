@@ -132,7 +132,7 @@ struct BookmarksFeature {
                 return reloadMovies(&state)
 
             case .loadMore:
-                guard state.paginationState == .idle, let selectedBookmark = state.selectedBookmark else { return .none }
+                guard state.paginationState == .idle || state.paginationState.isRetryable, let selectedBookmark = state.selectedBookmark else { return .none }
 
                 state.paginationState = .loading
 

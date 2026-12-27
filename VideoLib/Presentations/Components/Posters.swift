@@ -270,10 +270,10 @@ struct PosterGrid: View {
                 PosterCard(movie: movie)
                     .posterMenu(movie)
                     .onAppear {
-                        if movies.suffix(12).contains(where: { $0.id == movie.id }) { loadMore() }
+                        if pagination == .idle, movies.suffix(12).contains(where: { $0.id == movie.id }) { loadMore() }
                     }
             }
         }
-        if pagination == .loading { ProgressView().frame(maxWidth: .infinity) }
+        NextPageFooter(pagination: pagination, retry: loadMore)
     }
 }

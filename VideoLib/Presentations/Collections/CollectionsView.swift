@@ -30,12 +30,14 @@ struct CollectionsView: View {
                         }
                         .buttonStyle(.borderless)
                         .onAppear {
-                            if collections.suffix(8).contains(where: { $0.id == collection.id }) { store.send(.loadMore) }
+                            if store.paginationState == .idle, collections.suffix(8).contains(where: { $0.id == collection.id }) { store.send(.loadMore) }
                         }
                     }
                 }
                 // Clear of the section's name at the top left.
                 .padding(.top, 50)
+                NextPageFooter(pagination: store.paginationState) { store.send(.loadMore) }
+                    .padding(.top, Metrics.rowGap)
             }
             .scrollClipDisabled()
         }
