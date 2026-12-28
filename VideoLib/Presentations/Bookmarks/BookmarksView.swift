@@ -1,7 +1,8 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// The account's bookmark folders and what's in the chosen one. Holding a folder down offers to rename or delete it.
+/// The account's bookmark folders and what's in the chosen one. A folder is renamed or deleted under «Папка», or by
+/// holding it down.
 struct BookmarksView: View {
     @Bindable var store: StoreOf<BookmarksFeature>
     @State private var deleted: Bookmark?
@@ -58,20 +59,30 @@ struct BookmarksView: View {
                     } label: {
                         Label("\(bookmark.name) · \(bookmark.count)", systemImage: store.selectedBookmark == bookmark.bookmarkId ? "folder.fill" : "folder")
                     }
-                    .contextMenu {
-                        Button("Переименовать") { store.send(.renameTapped(bookmark)) }
-                        Button("Удалить", role: .destructive) { deleted = bookmark }
-                    }
+                    .contextMenu { actions(bookmark) }
                 }
                 Button {
                     store.send(.createTapped)
                 } label: {
                     Label("Новая папка", systemImage: "folder.badge.plus")
                 }
+                if let chosen = bookmarks.first(where: { $0.bookmarkId == store.selectedBookmark }) {
+                    Menu {
+                        Section("«\(chosen.name)»") { actions(chosen) }
+                    } label: {
+                        Label("Папка", systemImage: "ellipsis")
+                    }
+                }
             }
         }
         .scrollClipDisabled()
         .focusSection()
+    }
+
+    @ViewBuilder
+    private func actions(_ bookmark: Bookmark) -> some View {
+        Button("Переименовать") { store.send(.renameTapped(bookmark)) }
+        Button("Удалить", role: .destructive) { deleted = bookmark }
     }
 
     private func grid(_ movies: [MovieSimple]) -> some View {

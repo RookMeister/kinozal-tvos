@@ -142,6 +142,8 @@ struct RootView: View {
                 // On the destination itself: from inside it the stack may not see it.
                 .grownFromPoster(card(of: pathStore), in: posterSpace)
             }
+            // The library's titles are changed from Home and their own pages too, so what went wrong is told here.
+            .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
         } else {
             OnboardingView()
         }
@@ -156,8 +158,6 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if let siteBan { SiteClosedBar(ban: siteBan) }
         }
-        // The library's titles are changed from Home too, so what went wrong is told here.
-        .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
     }
 
     private func tab(_ tab: Tabs) -> some TabContent<Tabs> {
@@ -205,10 +205,10 @@ struct RootView: View {
     }
 
     @ViewBuilder
-    private func page(_ store: StoreOf<AppFeature.Path>) -> some View {
-        switch store.case {
-        case let .details(store):
-            DetailsView(store: store)
+    private func page(_ path: StoreOf<AppFeature.Path>) -> some View {
+        switch path.case {
+        case let .details(details):
+            DetailsView(store: details, library: store.scope(state: \.watchingLater, action: \.watchingLater))
         case let .list(store):
             ListView(store: store)
         case let .person(store):

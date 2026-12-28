@@ -30,6 +30,7 @@ struct SearchView: View {
                                             Button("Очистить недавние запросы", role: .destructive) { store.send(.recentCleared) }
                                         }
                                 }
+                                Button("Очистить", systemImage: "xmark") { store.send(.recentCleared) }
                             }
                         }
                         .scrollClipDisabled()
