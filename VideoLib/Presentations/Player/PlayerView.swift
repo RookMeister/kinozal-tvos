@@ -95,7 +95,7 @@ private struct PlayerScreen: UIViewControllerRepresentable {
     private func menus() -> [UIMenuElement] {
         var menus: [UIMenuElement] = []
         if choices.actings.count > 1 {
-            menus.append(UIMenu(title: "Озвучка", image: UIImage(systemName: "waveform"), options: .singleSelection, children: choices.actings.map { acting in
+            menus.append(UIMenu(title: "Озвучка", image: UIImage(systemName: "person.wave.2"), options: .singleSelection, children: choices.actings.map { acting in
                 UIAction(title: acting.name, state: acting.translatorId == choices.acting.translatorId ? .on : .off) { [model] _ in model.select(acting: acting) }
             }))
         }
