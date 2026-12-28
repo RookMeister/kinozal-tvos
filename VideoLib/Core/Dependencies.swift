@@ -4,6 +4,7 @@ import Foundation
 
 private enum SessionKey: DependencyKey {
     static let liveValue = Session(
+        configuration: configuration,
         rootQueue: .init(label: "com.kinozal.rootQueue", qos: .userInitiated),
         interceptor: Interceptor(interceptors: [CustomInterceptor(), OfflineRetrier()]),
         redirectHandler: .modify { task, request, _ in
@@ -13,6 +14,12 @@ private enum SessionKey: DependencyKey {
             return newRequest
         }
     )
+
+    private static var configuration: URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.af.default
+        configuration.httpMaximumConnectionsPerHost = SitePace.connections
+        return configuration
+    }
 }
 
 extension DependencyValues {

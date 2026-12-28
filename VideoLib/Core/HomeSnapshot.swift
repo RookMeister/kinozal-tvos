@@ -7,6 +7,8 @@ struct HomeSnapshot: Codable, Equatable {
     let site: URL
     let movies: [MovieSimple]
     let hero: [MovieDetailed]
+    /// When the site gave the shelf.
+    var came: Date?
 
     private static let file = URL.cachesDirectory.appending(path: "home.json")
 

@@ -168,7 +168,8 @@ struct AppFeature {
             case .appLaunched:
                 return .merge(
                     .send(.upcoming(.start)),
-                    .send(.checkPremium),
+                    // Paid for days yet: any page of the site tells if that changes.
+                    Defaults[.premiumGate] == .open && (Defaults[.premiumPaidUntil] ?? .distantPast) > now.addingTimeInterval(86400) ? .none : .send(.checkPremium),
                     .run { send in
                         for await route in appRouter.routes() {
                             await send(.routeReceived(route))
@@ -176,11 +177,13 @@ struct AppFeature {
                     },
                     .run { _ in
                         // Only once the user has entered the site's address: the placeholder is never asked anything.
-                        guard SiteAddress.isConfigured else { return }
+                        guard SiteAddress.isConfigured, !Relaunch.isRecent(Defaults[.siteAppVersionAt], for: Relaunch.version, now: .now) else { return }
 
+                        try await BrowsePace.next()
                         let version = try await accountRepository.getVersion()
 
                         Defaults[.siteAppVersion] = version
+                        Defaults[.siteAppVersionAt] = .now
                     }
                 )
 

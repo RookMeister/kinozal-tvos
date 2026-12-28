@@ -24,6 +24,8 @@ struct HomeFeature {
 
         /// The first shelf as it was last time, under the same `id` as the fresh one that takes its place.
         fileprivate var saved: Category?
+        /// When the site gave the first shelf.
+        fileprivate var shelfCame: Date?
         fileprivate var nextPage: Categories?
 
         /// What Home shows: the saved shelf until the site answers. With nothing saved the shelf waits for the banner, which
@@ -70,6 +72,7 @@ struct HomeFeature {
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.continuousClock) private var clock
     @Dependency(\.uuid) private var uuid
+    @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -94,6 +97,13 @@ struct HomeFeature {
                 state.heroFailed = false
 
                 guard let page = state.nextPage else { return .cancel(id: CancelID.load) }
+
+                // Closed and opened again a moment later: the site has nothing new to say.
+                if let snapshot, Relaunch.isRecent(snapshot.came, for: Relaunch.shelf, now: now) {
+                    state.shelfCame = snapshot.came
+                    return .merge(.cancel(id: CancelID.load), .send(.categoryLoaded(page, isInitial: true, .success(snapshot.movies))), rebuildSlides(&state))
+                }
+                state.shelfCame = nil
 
                 return .merge(load(page, isInitial: true), rebuildSlides(&state))
 
@@ -122,6 +132,7 @@ struct HomeFeature {
 
                 guard isInitial, case let .success(movies) = result else { return .none }
 
+                if state.shelfCame == nil { state.shelfCame = now }
                 let trends = Array(movies.prefix(Self.heroCount))
                 return .merge(
                     save(state),
@@ -191,7 +202,7 @@ struct HomeFeature {
 
     private func save(_ state: State) -> Effect<Action> {
         guard let movies = state.categories.data?.first?.movies, !movies.isEmpty else { return .none }
-        let snapshot = HomeSnapshot(site: Defaults[.mirror], movies: movies, hero: state.hero)
+        let snapshot = HomeSnapshot(site: Defaults[.mirror], movies: movies, hero: state.hero, came: state.shelfCame)
 
         return .run { _ in snapshot.save() }
     }

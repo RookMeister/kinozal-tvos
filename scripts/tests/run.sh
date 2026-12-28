@@ -18,6 +18,7 @@ CORE=(
   SitePage.swift
   SiteBan.swift
   PremiumRule.swift
+  PaceLine.swift
   ViewingRule.swift
   Recap.swift
   HistoryCounts.swift

@@ -24,6 +24,10 @@ struct VideoLibApp: App {
             // Pictures too, when they are at the site's own address.
             .requestModifier(AnyModifier { SiteAccess.refusal(to: $0.url) == nil ? $0 : nil }),
         ]
+        // A full screen of posters doesn't open six connections at once.
+        let pictures = URLSessionConfiguration.ephemeral
+        pictures.httpMaximumConnectionsPerHost = SitePace.pictureConnections
+        ImageDownloader.default.sessionConfiguration = pictures
         // Less than on a Mac: an Apple TV closes an app that takes too much memory.
         ImageCache.default.memoryStorage.config.totalCostLimit = 150 * 1024 * 1024
 

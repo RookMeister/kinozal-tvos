@@ -177,7 +177,7 @@ struct WatchingLaterFeature {
                 let movies = MovieWatchLater.keepingIds(loaded, from: state.movies.data ?? [])
                 show(movies, &state)
 
-                return .merge(checkSeasons(movies), !state.plannedFreshness.isFresh(for: Self.feedLifetime, now: now) ? loadPlanned() : .none)
+                return .merge(checkSeasons(movies), !state.plannedFreshness.isFresh(for: Self.feedLifetime, now: now) ? loadPlanned(isPaced: true) : .none)
 
             case .reloadPlanned:
                 return loadPlanned()
@@ -374,8 +374,8 @@ struct WatchingLaterFeature {
         guard !due.isEmpty else { return .none }
 
         return .run { send in
-            for (index, title) in due.enumerated() {
-                if index > 0 { try await BrowsePace.next() }
+            for title in due {
+                try await BrowsePace.next()
                 guard let details = try? await getMovieDetailsUseCase(movieId: title.movieId) else { continue }
                 let airing = EpisodeSchedule(details.schedule).airing(season: title.season)
 
@@ -385,10 +385,12 @@ struct WatchingLaterFeature {
         .cancellable(id: CancelID.seasons, cancelInFlight: true)
     }
 
-    private func loadPlanned() -> Effect<Action> {
+    /// - Parameter isPaced: in the background, after what's on screen.
+    private func loadPlanned(isPaced: Bool = false) -> Effect<Action> {
         guard Defaults[.isLoggedIn] else { return .none }
 
         return .run { send in
+            if isPaced { try await BrowsePace.next() }
             // A failure keeps what was there.
             guard let folders = try? await accountRepository.getBookmarks() else { return }
 
@@ -424,7 +426,9 @@ struct WatchingLaterFeature {
             await send(.moviesLoaded(result), animation: .easeInOut)
 
             // Then the new episodes (a failure there changes nothing: the lists stay sorted by date alone).
-            if asksUpdates, case .success = result, let groups = try? await accountRepository.getSeriesUpdates() {
+            guard asksUpdates, case .success = result else { return }
+            try await BrowsePace.next()
+            if let groups = try? await accountRepository.getSeriesUpdates() {
                 await send(.updatesLoaded(groups), animation: .easeInOut)
             }
         }
