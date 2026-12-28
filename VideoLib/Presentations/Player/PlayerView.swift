@@ -1,16 +1,14 @@
 import AVKit
 import SwiftUI
 
-/// The player over a title's page. The remote's «Назад» closes it.
+/// The player over the app (see `PlayerStage`). The remote's «Назад» closes it.
 struct PlayerView: View {
-    @State private var model: PlayerModel
+    let session: PlayerSession
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
-    init(data: PlayerData) {
-        _model = State(initialValue: PlayerModel(data))
-    }
+    private var model: PlayerModel { session.model }
 
     var body: some View {
         ZStack {
@@ -27,7 +25,7 @@ struct PlayerView: View {
                     Button("Закрыть") { dismiss() }
                 }
             } else {
-                PlayerScreen(model: model, choices: PlayerChoices(model))
+                PlayerScreen(session: session, choices: PlayerChoices(model))
                 if model.isLoading { ProgressView() }
             }
         }
@@ -43,10 +41,10 @@ struct PlayerView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.notice)
-        .onAppear { model.open() }
-        .onDisappear { model.close() }
-        .onChange(of: model.isFinished) { _, isFinished in if isFinished { dismiss() } }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { model.pause() } }
+        .onAppear { session.appeared() }
+        .onDisappear { PlayerStage.shared.disappeared(session) }
+        // In the corner of the screen it plays on.
+        .onChange(of: scenePhase) { _, phase in if phase == .background, !session.isInPicture { model.pause() } }
     }
 }
 
@@ -73,37 +71,19 @@ struct PlayerChoices: Equatable {
 /// tvOS' own player: the timeline, the remote's gestures and the subtitles are the system's; the quality, the voice-over
 /// and the episodes are added to it.
 private struct PlayerScreen: UIViewControllerRepresentable {
-    let model: PlayerModel
+    let session: PlayerSession
     let choices: PlayerChoices
 
-    @MainActor final class Coordinator {
-        var shown: PlayerChoices?
-        let swipe: SwipeToScrub
+    private var model: PlayerModel { session.model }
 
-        init(_ player: AVPlayer) { swipe = SwipeToScrub(player) }
-    }
+    /// Always the same one: it comes back here from the corner of the screen.
+    func makeUIViewController(context _: Context) -> AVPlayerViewController { session.controller }
 
-    func makeCoordinator() -> Coordinator { Coordinator(model.player) }
-
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        controller.player = model.player
-        context.coordinator.swipe.attach(to: controller.view)
-        if model.isSeries {
-            let episodes = UIHostingController(rootView: PlayerEpisodesView(model: model))
-            episodes.title = "Серии"
-            episodes.view.backgroundColor = .clear
-            episodes.preferredContentSize = CGSize(width: 0, height: 370)
-            controller.customInfoViewControllers = [episodes]
-        }
-        return controller
-    }
-
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+    func updateUIViewController(_ controller: AVPlayerViewController, context _: Context) {
         // Set again, an open menu would close.
-        guard context.coordinator.shown != choices else { return }
-        let old = context.coordinator.shown
-        context.coordinator.shown = choices
+        guard session.shown != choices else { return }
+        let old = session.shown
+        session.shown = choices
         if old?.menus != choices.menus { controller.transportBarCustomMenuItems = menus() }
         if old?.offersNext != choices.offersNext {
             controller.contextualActions = choices.offersNext
@@ -112,14 +92,10 @@ private struct PlayerScreen: UIViewControllerRepresentable {
         }
     }
 
-    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator _: Coordinator) {
-        controller.player = nil
-    }
-
     private func menus() -> [UIMenuElement] {
         var menus: [UIMenuElement] = []
         if choices.actings.count > 1 {
-            menus.append(UIMenu(title: "Озвучка", image: UIImage(systemName: "waveform"), options: .singleSelection, children: choices.actings.map { acting in
+            menus.append(UIMenu(title: "Озвучка", image: UIImage(systemName: "person.wave.2"), options: .singleSelection, children: choices.actings.map { acting in
                 UIAction(title: acting.name, state: acting.translatorId == choices.acting.translatorId ? .on : .off) { [model] _ in model.select(acting: acting) }
             }))
         }
@@ -135,7 +111,7 @@ private struct PlayerScreen: UIViewControllerRepresentable {
 /// tvOS moves along the timeline by the finger only while the film is paused. Here a long swipe to the side while it plays
 /// pauses it, and the timeline is under the finger; «Назад» or the center go on as they always do.
 @MainActor
-private final class SwipeToScrub: NSObject, UIGestureRecognizerDelegate {
+final class SwipeToScrub: NSObject, UIGestureRecognizerDelegate {
     /// Of the screen's 1920: a finger resting on the remote or brushing it moves less.
     private static let distance: CGFloat = 350
 
@@ -179,7 +155,7 @@ private extension PlayerChoices {
 }
 
 /// «Серии» under the timeline: the season that's on, and the others in its menu.
-private struct PlayerEpisodesView: View {
+struct PlayerEpisodesView: View {
     let model: PlayerModel
 
     @State private var chosen: MovieSeason?

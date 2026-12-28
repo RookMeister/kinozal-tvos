@@ -6,6 +6,8 @@ import SwiftUI
 /// titles.
 struct DetailsView: View {
     @Bindable var store: StoreOf<DetailsFeature>
+    /// «Досмотреть», for what its cards offer when held down.
+    let library: StoreOf<WatchingLaterFeature>
     @State private var isBelowFold = false
     /// Not a button of the header is left on the screen: only then the title stands over the page.
     @State private var isHeaderGone = false
@@ -54,7 +56,10 @@ struct DetailsView: View {
             store.send(.onAppear)
         }
         .alert($store.scope(state: \.alert, action: \.alert))
-        .fullScreenCover(item: $store.player) { PlayerView(data: $0) }
+        .onChange(of: store.player?.id) {
+            guard let player = store.player else { return }
+            PlayerStage.shared.play(player) { [store] in store.send(.binding(.set(\.player, nil))) }
+        }
         .fullScreenCover(item: $store.scope(state: \.destination?.folderName, action: \.destination.folderName)) { store in
             FolderNameView(store: store)
         }
@@ -80,7 +85,7 @@ struct DetailsView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
                 .frame(maxWidth: 700, alignment: .leading)
-            DetailsActions(store: store, details: details)
+            DetailsActions(store: store, library: library, details: details)
                 .padding(.top, 12)
         }
         .onScrollVisibilityChange(threshold: 0.05) { isVisible in
@@ -114,6 +119,7 @@ private struct DetailsTitleBar: View {
 /// «Смотреть», the bookmarks and the tick; for a title not out yet, the reminder.
 private struct DetailsActions: View {
     let store: StoreOf<DetailsFeature>
+    let library: StoreOf<WatchingLaterFeature>
     let details: MovieDetailed
 
     @Default(.releaseReminders) private var reminders
@@ -169,6 +175,7 @@ private struct DetailsActions: View {
                     .focusCaption(isWatched ? "Просмотрено" : "Отметить просмотренным")
                 }
                 AboutButton(details: details)
+                if listed != nil || chosenEpisode != nil || isStillAwaited { more }
             }
         }
     }
@@ -215,6 +222,44 @@ private struct DetailsActions: View {
         // The only season needn't be named.
         let place = selection.seasons?.count == 1 ? nil : HistoryText.numbered(season.seasonId, "сезон")
         return "\(action) · \([place, HistoryText.numbered(episode.episodeId, "серия")].compactMap { $0 }.joined(separator: ", "))"
+    }
+
+    /// Its card in «Досмотреть».
+    private var listed: MovieWatchLater? {
+        library.movies.data?.first { $0.watchLaterId.id != nil && $0.watchLaterId.id == store.id.id }
+    }
+
+    private var chosenEpisode: (season: MovieSeason, episode: MovieEpisode)? {
+        guard let selection = store.selection, selection.isSettled, let season = selection.selectedSeason, let episode = selection.selectedEpisode else { return nil }
+        return (season, episode)
+    }
+
+    /// It came out and is still waited for: there's no «Не ждать» button any more.
+    private var isStillAwaited: Bool { store.selection != nil && reminders.contains { $0.id == store.id } }
+
+    /// What is otherwise found only by holding a card or an episode down.
+    private var more: some View {
+        Menu {
+            if let chosenEpisode, let selection = store.selection {
+                let (season, episode) = chosenEpisode
+                let isWatched = selection.isWatched(season, episode)
+                Section(HistoryText.numbered(episode.episodeId, "серия")) {
+                    Button(isWatched ? "Снять отметку «Просмотрено»" : "Отметить просмотренной") {
+                        store.send(.selection(.setWatched(!isWatched, season, episode)))
+                    }
+                }
+            }
+            if let listed {
+                Section("«Досмотреть»") { LibraryMenu(store: library, movie: listed, offersTick: false) }
+            }
+            if isStillAwaited {
+                Button("Не ждать", role: .destructive) { store.send(.reminderTapped) }
+            }
+        } label: {
+            Label("Ещё", systemImage: "ellipsis").roundIcon()
+        }
+        .buttonBorderShape(.circle)
+        .focusCaption("Ещё")
     }
 
     private var bookmarks: some View {

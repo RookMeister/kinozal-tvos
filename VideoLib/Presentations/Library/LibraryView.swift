@@ -48,14 +48,16 @@ struct LibraryView: View {
     }
 }
 
-/// A library title's own lines in the menu of its poster, here and on Home.
+/// A library title's own lines in the menu of its poster, here and on Home, and under «Ещё» on its page.
 struct LibraryMenu: View {
     let store: StoreOf<WatchingLaterFeature>
     let movie: MovieWatchLater
+    /// Not on the title's page: it has a button for that.
+    var offersTick = true
 
     var body: some View {
         if !movie.isFromBookmarks {
-            Button(movie.watched ? "Снять отметку «Просмотрено»" : "Отметить просмотренным") { store.send(.switchWatched(movie)) }
+            if offersTick { Button(movie.watched ? "Снять отметку «Просмотрено»" : "Отметить просмотренным") { store.send(.switchWatched(movie)) } }
             if !movie.watched {
                 ForEach([WatchingSegment.watching, .planned, .dropped]) { segment in
                     if store.segments[movie.watchLaterId] != segment {

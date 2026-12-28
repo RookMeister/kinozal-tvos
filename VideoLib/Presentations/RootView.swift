@@ -26,6 +26,7 @@ struct RootView: View {
 
     var body: some View {
         watched
+            .playerStage()
             .fullScreenCover(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
                 SignInView(store: store)
             }
@@ -43,6 +44,7 @@ struct RootView: View {
             .onOpenURL { link in
                 guard let (id, plays) = TopShelfList.opened(link) else { return }
                 let movie = MovieSimple(movieId: id)
+                PlayerStage.shared.leave()
                 store.send(.shelfOpened(plays ? .watch(movie) : .details(movie)))
             }
     }
@@ -65,7 +67,11 @@ struct RootView: View {
                 if let shelf, TopShelfList.write(shelf) { TVTopShelfContentProvider.topShelfContentDidChange() }
             }
             // Signed in or out, or straight in to another account.
-            .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) { store.send(.loggedInChanged(isLoggedIn)) }
+            .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) { old, new in
+                // Before its page is gone. An account only now known by name is the same one.
+                if new == nil || old?.isEmpty == false { PlayerStage.shared.closeAll() }
+                store.send(.loggedInChanged(isLoggedIn))
+            }
             // Any page of the site says how much premium is left: when that no longer fits, it's checked.
             .onChange(of: isUserPremium) { _, days in
                 if isLoggedIn, (days != nil) != (premiumGate == .open) { store.send(.checkPremium) }
@@ -136,6 +142,8 @@ struct RootView: View {
                 // On the destination itself: from inside it the stack may not see it.
                 .grownFromPoster(card(of: pathStore), in: posterSpace)
             }
+            // The library's titles are changed from Home and their own pages too, so what went wrong is told here.
+            .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
         } else {
             OnboardingView()
         }
@@ -150,8 +158,6 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if let siteBan { SiteClosedBar(ban: siteBan) }
         }
-        // The library's titles are changed from Home too, so what went wrong is told here.
-        .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
     }
 
     private func tab(_ tab: Tabs) -> some TabContent<Tabs> {
@@ -199,10 +205,10 @@ struct RootView: View {
     }
 
     @ViewBuilder
-    private func page(_ store: StoreOf<AppFeature.Path>) -> some View {
-        switch store.case {
-        case let .details(store):
-            DetailsView(store: store)
+    private func page(_ path: StoreOf<AppFeature.Path>) -> some View {
+        switch path.case {
+        case let .details(details):
+            DetailsView(store: details, library: store.scope(state: \.watchingLater, action: \.watchingLater))
         case let .list(store):
             ListView(store: store)
         case let .person(store):

@@ -22,7 +22,7 @@ struct WatchOptionsView: View {
                             ForEach(actings) { Text(verbatim: name($0)).tag(MovieVoiceActing?.some($0)) }
                         }
                     } label: {
-                        Label("Озвучка: \(store.selectedActing?.name ?? "")", systemImage: "waveform")
+                        Label("Озвучка: \(store.selectedActing?.name ?? "")", systemImage: "person.wave.2")
                     }
                 }
                 if let seasons = store.seasons, seasons.count > 1 {

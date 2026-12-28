@@ -146,6 +146,9 @@ private struct HistoryList: View {
             }
             .pickerStyle(.menu)
             .focusSection()
+            Text("Чтобы изменить дату или удалить запись, удерживайте её")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             days(shown)
         }
