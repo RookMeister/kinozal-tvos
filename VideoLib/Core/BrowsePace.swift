@@ -16,9 +16,8 @@ enum BrowsePace {
 /// Requests to the site leave one after another, not all at once: a burst at launch may have the whole home network cut off
 /// from it for a while.
 enum SitePace {
-    /// Connections to one server at a time (the system's own limit is 6).
+    /// Connections to one server at a time, the pictures' too (the system's own limit is 6): it's new connections that get cut off.
     static let connections = 2
-    static let pictureConnections = 3
     private static let gap = 0.3
     private static let line = Mutex(PaceLine())
 

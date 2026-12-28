@@ -180,10 +180,9 @@ struct AppFeature {
                         guard SiteAddress.isConfigured, !Relaunch.isRecent(Defaults[.siteAppVersionAt], for: Relaunch.version, now: .now) else { return }
 
                         try await BrowsePace.next()
-                        let version = try await accountRepository.getVersion()
-
-                        Defaults[.siteAppVersion] = version
+                        // Before the answer: a site without this page isn't asked for it at every launch.
                         Defaults[.siteAppVersionAt] = .now
+                        Defaults[.siteAppVersion] = try await accountRepository.getVersion()
                     }
                 )
 
