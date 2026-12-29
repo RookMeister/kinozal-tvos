@@ -125,25 +125,9 @@ struct RootView: View {
     @ViewBuilder
     private var pages: some View {
         if SiteAddress.isConfigured(mirror) {
-            NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
-                sections
-            } destination: { pathStore in
-                Group {
-                    if isPremiumGateShown {
-                        premiumGateView
-                    } else {
-                        page(pathStore)
-                    }
-                }
-                // The stack doesn't hand its environment down to the pages pushed on it.
-                .environment(\.kpWatchHistory, history)
-                .environment(\.openRoute, openRoute)
-                .environment(\.posterSpace, posterSpace)
-                // On the destination itself: from inside it the stack may not see it.
-                .grownFromPoster(card(of: pathStore), in: posterSpace)
-            }
-            // The library's titles are changed from Home and their own pages too, so what went wrong is told here.
-            .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
+            sections
+                // The library's titles are changed from Home and their own pages too, so what went wrong is told here.
+                .alert($store.scope(state: \.watchingLater.alert, action: \.watchingLater.alert))
         } else {
             OnboardingView()
         }
@@ -156,12 +140,34 @@ struct RootView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .overlay(alignment: .bottom) {
-            if let siteBan { SiteClosedBar(ban: siteBan) }
+            // A title's page says it itself.
+            if let siteBan, store.path.isEmpty { SiteClosedBar(ban: siteBan) }
         }
     }
 
     private func tab(_ tab: Tabs) -> some TabContent<Tabs> {
-        Tab(tab.title, systemImage: tab.image, value: tab) { root(for: tab) }
+        Tab(tab.title, systemImage: tab.image, value: tab) {
+            // Inside the menu, not around it: from a page opened over the section a move to the left opens the menu as well.
+            if let pages = store.scope(state: \.pages[id: tab], action: \.pages[id: tab]) {
+                PagesStack(store: pages) { root(for: tab) } page: { opened($0) }
+            }
+        }
+    }
+
+    private func opened(_ path: StoreOf<AppFeature.Path>) -> some View {
+        Group {
+            if isPremiumGateShown {
+                premiumGateView
+            } else {
+                page(path)
+            }
+        }
+        // The stack doesn't hand its environment down to the pages pushed on it.
+        .environment(\.kpWatchHistory, history)
+        .environment(\.openRoute, openRoute)
+        .environment(\.posterSpace, posterSpace)
+        // On the destination itself: from inside it the stack may not see it.
+        .grownFromPoster(card(of: path), in: posterSpace)
     }
 
     @ViewBuilder
@@ -237,5 +243,16 @@ struct RootView: View {
         PremiumGateView(gate: premiumGate, isChecking: store.isCheckingPremium, error: store.premiumError) {
             store.send(.checkPremium)
         }
+    }
+}
+
+/// A section and the pages opened from it.
+private struct PagesStack<Root: View, Page: View>: View {
+    @Bindable var store: StoreOf<AppFeature.Pages>
+    @ViewBuilder let root: () -> Root
+    @ViewBuilder let page: (StoreOf<AppFeature.Path>) -> Page
+
+    var body: some View {
+        NavigationStack(path: $store.scope(state: \.path, action: \.path)) { root() } destination: { page($0) }
     }
 }

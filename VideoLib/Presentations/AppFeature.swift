@@ -11,6 +11,26 @@ struct AppFeature {
         case person(PersonFeature)
     }
 
+    /// The pages opened from one section, over it: each section keeps its own, inside the menu, so a move to the left opens
+    /// the menu from them too.
+    @Reducer
+    struct Pages {
+        @ObservableState
+        struct State: Equatable, Identifiable {
+            let id: Tabs
+            var path = StackState<Path.State>()
+        }
+
+        enum Action {
+            case path(StackActionOf<Path>)
+        }
+
+        var body: some ReducerOf<Self> {
+            Reduce { _, _ in .none }
+                .forEach(\.path, action: \.path)
+        }
+    }
+
     @Reducer
     enum Destination {
         case signIn(SignInFeature)
@@ -20,7 +40,12 @@ struct AppFeature {
     struct State: Equatable {
         var selectedTab: Tabs = .home
 
-        var path = StackState<Path.State>()
+        var pages = IdentifiedArray(uniqueElements: Tabs.menu.map { Pages.State(id: $0) })
+        /// Those of the section on the screen.
+        var path: StackState<Path.State> {
+            get { pages[id: selectedTab]?.path ?? StackState() }
+            set { pages[id: selectedTab]?.path = newValue }
+        }
 
         var home = HomeFeature.State()
         var search = SearchFeature.State()
@@ -46,7 +71,7 @@ struct AppFeature {
 
     enum Action: BindableAction {
         case binding(BindingAction<State>)
-        case path(StackActionOf<Path>)
+        case pages(IdentifiedActionOf<Pages>)
         case home(HomeFeature.Action)
         case search(SearchFeature.Action)
         case catalog(CatalogFeature.Action)
@@ -116,8 +141,8 @@ struct AppFeature {
                 return .send(.watchingLater(.updatesLoaded(groups)))
 
             // A title's page came in: its schedule is taken from it, without another request.
-            case let .path(.element(id, .details(.detailsLoaded(.success(details))))):
-                guard let movieId = state.path[id: id]?.details?.id else { return .none }
+            case let .pages(.element(tab, .path(.element(id, .details(.detailsLoaded(.success(details))))))):
+                guard let movieId = state.pages[id: tab]?.path[id: id]?.details?.id else { return .none }
                 let opened = Effect<Action>.send(.upcoming(.pageOpened(movieId, details)))
                 guard let number = movieId.id,
                       let place = state.watchingLater.movies.data?.first(where: { $0.watchLaterId.id == number })?.place
@@ -135,9 +160,9 @@ struct AppFeature {
 
             // A series' last episode (see TitleMark) unmarked on its page puts it back in «Смотрю»; marked, it's sorted on
             // its own again.
-            case let .path(.element(id, .details(.selection(.setWatched(watched, season?, episode?))))):
+            case let .pages(.element(tab, .path(.element(id, .details(.selection(.setWatched(watched, season?, episode?))))))):
                 guard let place = EpisodePlace(season: season.seasonId, episode: episode.episodeId),
-                      let number = state.path[id: id]?.details?.id.id,
+                      let number = state.pages[id: tab]?.path[id: id]?.details?.id.id,
                       let movie = state.watchingLater.movies.data?.first(where: { $0.watchLaterId.id == number }),
                       movie.place == place, movie.isCaughtUp(airing: Defaults[.seasonsAiring][number])
                 else { return .none }
@@ -145,10 +170,10 @@ struct AppFeature {
                 return .send(.watchingLater(.moveTo(movie, watched ? nil : .watching)))
 
             // «В закладки» on a title's page: its folder may be the «Буду смотреть» one (see PlannedFolder).
-            case .path(.element(_, .details(.bookmarkSaved(_, _, .success(true))))):
+            case .pages(.element(_, .path(.element(_, .details(.bookmarkSaved(_, _, .success(true))))))):
                 return .send(.watchingLater(.reloadPlanned))
 
-            case let .path(.element(_, action)):
+            case let .pages(.element(_, .path(.element(_, action)))):
                 guard let route = action.route else { return .none }
 
                 return .send(.pushRoute(route))
@@ -264,7 +289,9 @@ struct AppFeature {
 
                 // A page left open has the last account's ticks.
                 let account = Defaults[.historyAccount]
-                if !isLoggedIn || (state.account != nil && state.account != account) { state.path = StackState() }
+                if !isLoggedIn || (state.account != nil && state.account != account) {
+                    for tab in state.pages.ids { state.pages[id: tab]?.path = StackState() }
+                }
                 state.account = account
                 state.isSignedIn = isLoggedIn
                 state.search = SearchFeature.State()
@@ -331,11 +358,11 @@ struct AppFeature {
 
                 return .none
 
-            case .binding, .path, .home, .search, .catalog, .collections, .watchingLater, .bookmarks, .upcoming, .seriesUpdates, .destination, .alert:
+            case .binding, .pages, .home, .search, .catalog, .collections, .watchingLater, .bookmarks, .upcoming, .seriesUpdates, .destination, .alert:
                 return .none
             }
         }
-        .forEach(\.path, action: \.path)
+        .forEach(\.pages, action: \.pages) { Pages() }
         .ifLet(\.$destination, action: \.destination)
         .ifLet(\.$alert, action: \.alert)
     }

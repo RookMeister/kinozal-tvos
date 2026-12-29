@@ -23,6 +23,7 @@ struct LoadedView<Value: Equatable, Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Something has to hold the focus, or the remote does nothing on this page.
             .focusable()
+            .launchFocus(isLast: false)
         }
     }
 }
@@ -75,10 +76,12 @@ struct ErrorView: View {
         ) {
             if asksToSignIn {
                 Button("Войти") { appRouter.present(.signIn) }
+                    .launchFocus()
             } else {
                 Button("Повторить") {
                     if siteBan == nil { retry() } else { Task { await SiteAccess.retry() } }
                 }
+                .launchFocus()
             }
         }
         .onChange(of: siteBan == nil) { _, isOpen in

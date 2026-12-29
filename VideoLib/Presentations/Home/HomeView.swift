@@ -347,6 +347,7 @@ private struct HeroBanner: View {
                     }
                 }
             }
+            .task { await LaunchFocus.take(isLast: true, isThere: { focus == .watch }, focus: { focus = .watch }) }
             .onChange(of: slide) { old, _ in
                 replaced = isTurning ? nil : (old, .now)
             }
