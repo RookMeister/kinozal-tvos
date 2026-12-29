@@ -58,7 +58,11 @@ struct DetailsView: View {
         .alert($store.scope(state: \.alert, action: \.alert))
         .onChange(of: store.player?.id) {
             guard let player = store.player else { return }
-            PlayerStage.shared.play(player) { [store] in store.send(.binding(.set(\.player, nil))) }
+            PlayerStage.shared.play(player) { [store] in
+                store.send(.binding(.set(\.player, nil)))
+            } onStop: { [store] stop in
+                store.send(.played(stop))
+            }
         }
         .fullScreenCover(item: $store.scope(state: \.destination?.folderName, action: \.destination.folderName)) { store in
             FolderNameView(store: store)

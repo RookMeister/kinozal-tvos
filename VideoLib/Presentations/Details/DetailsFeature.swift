@@ -72,6 +72,8 @@ struct DetailsFeature {
         /// Plays what's chosen (`startOver`: «С начала»).
         case watchTapped(startOver: Bool)
         case episodeTapped(MovieEpisode)
+        /// The player is closed, or went on in the corner: the episode that was on last (nil: a film).
+        case played(MovieSelectionFeature.Stop?)
         case bookmarkStateLoaded(Result<[Bookmark], any Error>)
         /// A folder in «В закладки»: puts the title in it or takes it out.
         case bookmarkToggled(Bookmark)
@@ -106,9 +108,9 @@ struct DetailsFeature {
 
         Reduce { state, action in
             switch action {
-            // Out of the player: where things were left is read again.
-            case .binding(\.player):
-                return state.player == nil ? .send(.selection(.refreshSite)) : .none
+            // Out of the player: the page moves on to where you are now.
+            case let .played(stop):
+                return .send(.selection(.played(stop)))
 
             case .binding:
                 return .none

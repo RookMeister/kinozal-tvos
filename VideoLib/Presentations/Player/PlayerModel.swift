@@ -48,6 +48,8 @@ final class PlayerModel {
     @ObservationIgnored private let myShowsTitle: MyShowsItem
     @ObservationIgnored private var stream: StreamItem?
     @ObservationIgnored private var start: Start
+    /// The journal is hearing how far it got.
+    @ObservationIgnored private var recording: Task<Bool, Never>?
     @ObservationIgnored private var isOpen = false
     /// The episode whose stream didn't come: «Повторить» asks for it again.
     @ObservationIgnored private var failed: (season: MovieSeason, episode: MovieEpisode)?
@@ -111,6 +113,12 @@ final class PlayerModel {
         return time
     }
 
+    /// The episode that was on last; nil for a film.
+    var stop: MovieSelectionFeature.Stop? {
+        guard let season, let episode else { return nil }
+        return .init(acting: acting.translatorId, season: season.seasonId, episode: episode.episodeId)
+    }
+
     private var isOwnHistory: Bool { account == nil || account == Defaults[.historyAccount] }
 
     private var viewingItem: ViewingLog.Item {
@@ -142,6 +150,9 @@ final class PlayerModel {
         noticeTimer?.cancel()
         unload()
     }
+
+    /// Once the journal has all it was told.
+    func recorded() async { _ = await recording?.value }
 
     /// The remote's Home button: nothing plays unseen, and the system may end the app.
     func pause() { player.pause() }
@@ -436,8 +447,10 @@ final class PlayerModel {
 
         // Its own tasks: they outlive the player.
         Task.detached { await MyShowsScrobbler.shared.progress(scrobbled, percent: percent, final: isClosing) }
+        let recording = Task.detached { await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: isWatched) }
+        self.recording = recording
         Task.detached {
-            let filmEnded = await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: isWatched)
+            let filmEnded = await recording.value
             // On disk before anything is sent: the site may not answer before the app is gone.
             if filmEnded { WatchLibrary.keepTick(viewed.titleId, true) }
             if isForSite { await SiteMarks.shared.report(SiteMark(acting: acting, season: season, episode: episode, position: position, total: total)) }

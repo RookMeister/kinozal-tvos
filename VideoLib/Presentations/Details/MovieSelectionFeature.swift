@@ -94,9 +94,11 @@ struct MovieSelectionFeature {
         case seasonsLoaded(Result<[MovieSeason], any Error>)
         case videoLoaded(Result<MovieVideo, any Error>)
         case positionsLoaded(SavedPlaces)
-        /// The window is in front again (the player was closed, say): where things were left, read again.
+        /// Where things were left, read again.
         case refreshPositions
-        case positionsRefreshed(SavedPlaces, SelectPosition?)
+        /// The same after the player, with the episode that was on last (nil: a film), and the tick on the site.
+        case played(Stop?)
+        case positionsRefreshed(SavedPlaces, SelectPosition?, played: Stop?)
         /// КиноЗал: marks an episode (nil, nil: the film) watched without playing it, or takes the mark back — on this
         /// Mac and on the site.
         case setWatched(Bool, MovieSeason?, MovieEpisode?)
@@ -124,6 +126,30 @@ struct MovieSelectionFeature {
     @Dependency(\.defaultDatabase) var database
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.dismiss) private var dismiss
+
+    /// - Parameter played: the episode the player has just been on: the page moves on from it.
+    private func refreshPositions(_ state: State, played: Stop? = nil) -> Effect<Action> {
+        guard let details = state.details, let acting = state.selectedActing else { return .none }
+
+        return .run { [movieId = details.movieId.id] send in
+            let positions = await readPositions(acting)
+            let latest: SelectPosition? = if let movieId {
+                try? await database.read { db in
+                    try SelectPosition.where { $0.id.eq(movieId) }.fetchOne(db)
+                }
+            } else {
+                nil
+            }
+
+            await send(.positionsRefreshed(positions, latest, played: played), animation: .smooth(duration: 0.35))
+        }
+        .cancellable(id: CancelID.positions, cancelInFlight: true)
+    }
+
+    private func refreshTick(_ state: State) -> Effect<Action> {
+        guard let titleId = state.details?.movieId.id else { return .none }
+        return .run { send in await send(.siteWatchedLoaded(await Self.readSiteWatched(titleId))) }
+    }
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -180,11 +206,10 @@ struct MovieSelectionFeature {
                 return setTitleWatched(watched, &state)
 
             case .refreshSite:
-                guard let titleId = state.details?.movieId.id else { return .none }
-                return .merge(
-                    .send(.refreshPositions),
-                    .run { send in await send(.siteWatchedLoaded(await Self.readSiteWatched(titleId))) }
-                )
+                return .merge(refreshPositions(state), refreshTick(state))
+
+            case let .played(stop):
+                return .merge(refreshPositions(state, played: stop), refreshTick(state))
 
             case let .siteWatchedLoaded(watched):
                 // No answer (or not in the list): what's known stays.
@@ -240,23 +265,9 @@ struct MovieSelectionFeature {
                 return .none
 
             case .refreshPositions:
-                guard let details = state.details, let acting = state.selectedActing else { return .none }
+                return refreshPositions(state)
 
-                return .run { [movieId = details.movieId.id] send in
-                    let positions = await readPositions(acting)
-                    let latest: SelectPosition? = if let movieId {
-                        try? await database.read { db in
-                            try SelectPosition.where { $0.id.eq(movieId) }.fetchOne(db)
-                        }
-                    } else {
-                        nil
-                    }
-
-                    await send(.positionsRefreshed(positions, latest), animation: .smooth(duration: 0.35))
-                }
-                .cancellable(id: CancelID.positions, cancelInFlight: true)
-
-            case let .positionsRefreshed(saved, latest):
+            case let .positionsRefreshed(saved, latest, played):
                 state.positions = saved.positions
                 state.durations = saved.durations
                 state.watchedHere = saved.watchedHere
@@ -264,12 +275,18 @@ struct MovieSelectionFeature {
                 let previous = state.latestPosition ?? state.selectPosition
                 state.latestPosition = latest
 
-                guard let latest, latest != previous else { return .none }
+                // Straight from the player: it knows better, and the same episode as the last time may be finished now.
+                if let played {
+                    state.lastStop = played
+                    state.selectPosition = latest
+                }
+
+                guard let voice = played?.acting ?? (latest != previous ? latest?.acting : nil) else { return .none }
 
                 // Switched to another voice-over in the player: the page follows (when it's one you can pick here), so
                 // its seasons, episode, ticks and «Продолжить» are that voice-over's, not the old one's.
-                if latest.acting != state.selectedActing?.translatorId {
-                    guard let acting = state.details?.voiceActing?.first(where: { $0.translatorId == latest.acting }),
+                if voice != state.selectedActing?.translatorId {
+                    guard let acting = state.details?.voiceActing?.first(where: { $0.translatorId == voice }),
                           Defaults[.isUserPremium] != nil || !acting.isPremium
                     else { return .none }
 

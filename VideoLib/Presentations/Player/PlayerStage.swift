@@ -25,13 +25,21 @@ final class PlayerStage {
     /// Tells the page it was started from.
     @ObservationIgnored private var onLeave: (() -> Void)?
 
-    func play(_ data: PlayerData, onLeave: @escaping () -> Void) {
+    /// - Parameter onStop: what was on last, each time the video leaves the screen, for the corner too, or is closed there:
+    /// the journal knows by then how far it got.
+    func play(_ data: PlayerData, onLeave: @escaping () -> Void, onStop: @escaping (MovieSelectionFeature.Stop?) -> Void) {
         // The same title in the corner would tell the journal its own place: here it goes on from there.
         let same = windows.filter { $0.model.details.movieId == data.details.movieId }
         let place = same.compactMap { $0.model.place(of: data) }.first
-        for window in same { close(window) }
+        for window in same {
+            // The page hears of the new one.
+            window.onStop = nil
+            close(window)
+        }
         self.onLeave = onLeave
-        session = PlayerSession(PlayerModel(data, from: place), stage: self)
+        let session = PlayerSession(PlayerModel(data, from: place), stage: self)
+        session.onStop = onStop
+        self.session = session
         isPresented = true
     }
 
@@ -69,7 +77,9 @@ final class PlayerStage {
 
     fileprivate func pictureStarted(_ session: PlayerSession) {
         // Two videos changing places: the other one has the screen already.
-        if isOnScreen(session) { isPresented = false }
+        guard isOnScreen(session) else { return }
+        isPresented = false
+        session.tell()
     }
 
     fileprivate func pictureEnded(_ session: PlayerSession) {
@@ -107,6 +117,8 @@ final class PlayerSession: NSObject {
     /// What the player's menus were last given.
     var shown: PlayerChoices?
     private(set) var isInPicture = false
+    /// Tells the page it was started from (see `PlayerStage.play`).
+    var onStop: ((MovieSelectionFeature.Stop?) -> Void)?
 
     private let swipe: SwipeToScrub
     private unowned let stage: PlayerStage
@@ -143,6 +155,16 @@ final class PlayerSession: NSObject {
         isInPicture = false
         model.close()
         controller.player = nil
+        tell()
+        onStop = nil
+    }
+
+    func tell() {
+        guard let onStop else { return }
+        Task { [model] in
+            await model.recorded()
+            onStop(model.stop)
+        }
     }
 
     /// Played to the end, or failed. What went wrong is told on the screen; in the corner there's nowhere to.
