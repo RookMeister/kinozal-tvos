@@ -98,10 +98,10 @@ extension MovieSelectionFeature {
             .last { EpisodePlace(season: $0.season.seasonId, episode: $0.episode.episodeId).map { $0 <= place } ?? false }
     }
 
-    /// This Mac's saved places in one voice-over (all its episodes, or the film), and their lengths, by
-    /// `State.positionKey`.
+    /// The title's saved places (all its episodes, or the film), and their lengths, by `State.positionKey`: the same in
+    /// every voice-over.
     func readPositions(_ acting: MovieVoiceActing) async -> SavedPlaces {
-        let last = Viewing.latest(await ViewingLog.played(acting.voiceId), acting: acting.translatorId)
+        let last = Viewing.latest(await ViewingLog.played(acting.voiceId))
         let watchedHere = (try? await database.read { db in
             try LocalWatched.read(db, titleIds: [acting.voiceId])
         }) ?? LocalWatched()

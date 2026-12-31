@@ -13,8 +13,8 @@ import SwiftUI
 final class PlayerModel {
     /// Where a stream starts.
     private enum Start {
-        /// Where this episode or film was left in this voice-over (the voice-over's id on the site).
-        case saved(acting: String)
+        /// Where this episode or film was left, in any voice-over.
+        case saved
         case at(Double)
     }
 
@@ -80,7 +80,7 @@ final class PlayerModel {
         episode = data.selectedEpisode
         movie = data.movie
         quality = data.selectedQuality
-        start = if data.startOver { .at(0) } else if let place { .at(place) } else { .saved(acting: data.selectedActing.translatorId) }
+        start = if data.startOver { .at(0) } else if let place { .at(place) } else { .saved }
         myShowsTitle = MyShowsItem(details: data.details, season: nil, episode: nil, acting: nil)
     }
 
@@ -189,7 +189,7 @@ final class PlayerModel {
                 guard !Task.isCancelled else { return }
                 (self.season, self.episode, self.movie) = (season, episode, movie)
                 failed = nil
-                start = .saved(acting: acting.translatorId)
+                start = .saved
                 load()
                 await readWatched()
             } catch {
@@ -223,7 +223,6 @@ final class PlayerModel {
                 guard !Task.isCancelled else { return }
                 guard !movie.needPremium else { return say("Озвучка «\(acting.name)» доступна только с Premium") }
                 report()
-                // Not started yet: it still starts where the first voice-over was left.
                 self.acting = acting
                 if let found { (seasons, self.season, self.episode) = (found.seasons, found.season, found.episode) }
                 self.movie = movie
@@ -350,8 +349,8 @@ final class PlayerModel {
             switch start {
             case let .at(seconds):
                 return seconds
-            case let .saved(acting):
-                let place = Viewing.latest(await ViewingLog.played(voiceId), acting: acting)[key]?.place ?? 0
+            case .saved:
+                let place = Viewing.latest(await ViewingLog.played(voiceId))[key]?.place ?? 0
                 // In the first seconds or watched: from the start.
                 return place < ViewingRule.leastPlace || place >= ViewingRule.watched ? 0 : place
             }

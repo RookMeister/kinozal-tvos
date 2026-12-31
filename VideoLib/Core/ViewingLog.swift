@@ -52,7 +52,7 @@ enum ViewingLog {
     @discardableResult
     static func record(_ item: Item, position: Double, duration: Double, finished: Bool, now: Date = .now) async -> Bool {
         let written = try? await database.write { db -> Bool in
-            let last = try last(item, db)
+            let last = try lastPlayed(item, db)
             let step = ViewingRule.step(
                 last: last.map { .init(endedAt: $0.end, position: $0.position, finished: $0.finished, isFromSite: $0.source == .site) },
                 position: position, duration: duration, finished: finished, now: now
@@ -240,7 +240,15 @@ enum ViewingLog {
         try Viewing.where { $0.titleId.eq(item.titleId) && $0.season.eq(item.season) && $0.episode.eq(item.episode) }.fetchAll(db)
     }
 
-    /// In the same voice-over, or where it isn't known which (the site's lines, a card's mark): each has its own place.
+    /// What playing goes on with, in any voice-over: another one chosen half-way is the same viewing. A mark set by hand
+    /// in another voice-over isn't touched.
+    private static func lastPlayed(_ item: Item, _ db: Database) throws -> Viewing? {
+        try rows(item, db)
+            .filter { !$0.isDeleted && ($0.source != .manual || $0.acting.isEmpty || $0.acting == item.acting) }
+            .max { $0.endedAt < $1.endedAt }
+    }
+
+    /// For a mark: in the same voice-over, or where it isn't known which (the site's lines, a card's mark).
     private static func last(_ item: Item, _ db: Database) throws -> Viewing? {
         try rows(item, db)
             .filter { !$0.isDeleted && (item.acting.isEmpty || $0.acting.isEmpty || $0.acting == item.acting) }
