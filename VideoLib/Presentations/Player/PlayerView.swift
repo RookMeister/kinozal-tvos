@@ -55,6 +55,7 @@ struct PlayerChoices: Equatable {
     let actings: [MovieVoiceActing]
     let acting: MovieVoiceActing
     let isSeries: Bool
+    let sleep: SleepTimer.Choice?
     /// The credits are on and there's a next episode.
     let offersNext: Bool
 
@@ -64,6 +65,7 @@ struct PlayerChoices: Equatable {
         actings = model.details.voiceActing ?? []
         acting = model.acting
         isSeries = model.isSeries
+        sleep = model.sleep
         offersNext = model.isEnding && model.next != nil
     }
 }
@@ -104,6 +106,10 @@ private struct PlayerScreen: UIViewControllerRepresentable {
                 UIAction(title: quality, state: quality == choices.quality ? .on : .off) { [model] _ in model.select(quality: quality) }
             }))
         }
+        let times: [SleepTimer.Choice?] = [nil] + SleepTimer.choices(isSeries: choices.isSeries)
+        menus.append(UIMenu(title: "Таймер сна", image: UIImage(systemName: choices.sleep == nil ? "moon.zzz" : "moon.zzz.fill"), options: .singleSelection, children: times.map { time in
+            UIAction(title: time?.title ?? "Выключен", state: time == choices.sleep ? .on : .off) { [model] _ in model.select(sleep: time) }
+        }))
         return menus
     }
 }
@@ -151,7 +157,7 @@ final class SwipeToScrub: NSObject, UIGestureRecognizerDelegate {
 }
 
 private extension PlayerChoices {
-    var menus: [String] { [quality, acting.variant] + qualities + actings.map(\.variant) }
+    var menus: [String] { [quality, acting.variant, sleep?.title ?? ""] + qualities + actings.map(\.variant) }
 }
 
 /// «Серии» under the timeline: the season that's on, and the others in its menu.

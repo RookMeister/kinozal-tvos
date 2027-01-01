@@ -18,11 +18,12 @@ struct BookmarksView: View {
                         Text(verbatim: "Папок пока нет. Создайте первую.")
                             .foregroundStyle(.secondary)
                     } else {
+                        filters
                         LoadedView(state: store.movies) {
                             store.send(.reloadMovies)
                         } content: { movies in
                             if movies.isEmpty {
-                                EmptyMessage(text: "В папке пусто", symbol: "bookmark")
+                                EmptyMessage(text: store.genre == .all ? "В папке пусто" : "В папке такого нет", symbol: "bookmark")
                             } else {
                                 grid(movies)
                                 NextPageFooter(pagination: store.paginationState) { store.send(.loadMore) }
@@ -76,6 +77,19 @@ struct BookmarksView: View {
             }
         }
         .scrollClipDisabled()
+        .focusSection()
+    }
+
+    private var filters: some View {
+        HStack(spacing: 30) {
+            Picker("Порядок", selection: $store.filter) {
+                ForEach(BookmarkFilters.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Что", selection: $store.genre) {
+                ForEach(Genres.allCases) { Text($0.rawValue).tag($0) }
+            }
+        }
+        .pickerStyle(.menu)
         .focusSection()
     }
 

@@ -40,6 +40,8 @@ final class PlayerModel {
     private(set) var isFinished = false
     /// It ended (see `isFinished`) or can't go on (see `error`).
     @ObservationIgnored var onStop: (() -> Void)?
+    /// What the sleep timer is set to; nil: it's off.
+    private(set) var sleep: SleepTimer.Choice?
     /// Watched on this Apple TV, in any voice-over (see `LocalWatched`).
     private(set) var watchedHere = LocalWatched()
 
@@ -60,6 +62,8 @@ final class PlayerModel {
     @ObservationIgnored private var ticks = 0
     /// Seconds played of this episode or film since it was opened.
     @ObservationIgnored private var played = 0
+    /// Apart from `sleep`: it counts every second, and the menus needn't hear of it.
+    @ObservationIgnored private var sleepTimer = SleepTimer()
     @ObservationIgnored private var subtitles: String?
     @ObservationIgnored private var subtitleGroup: AVMediaSelectionGroup?
     @ObservationIgnored private var observations: [Task<Void, Never>] = []
@@ -174,6 +178,11 @@ final class PlayerModel {
         self.quality = quality
         if let id = details.movieId.id { Defaults[.titleQualities][id] = quality }
         restart()
+    }
+
+    func select(sleep: SleepTimer.Choice?) {
+        self.sleep = sleep
+        sleepTimer.choose(sleep)
     }
 
     func play(_ season: MovieSeason, _ episode: MovieEpisode) {
@@ -294,6 +303,7 @@ final class PlayerModel {
         observe(player.publisher(for: \.timeControlStatus).removeDuplicates()) { model, status in
             guard status == .paused, model.isPlaced, !model.isEnded else { return }
             model.ticks = 0
+            model.sleepTimer.restart()
             model.report()
         }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 1), queue: .main) { [weak self] time in
@@ -386,6 +396,12 @@ final class PlayerModel {
         if isOwnHistory { ViewingLog.isPlaying(.init(item: viewingItem, position: min(seconds, duration).rounded(), duration: duration)) }
         ticks += 1
         played += 1
+        // Sped up, a second of the film is less than one.
+        if sleepTimer.played(1 / Double(max(player.rate, 1))) {
+            say("Пауза по таймеру сна", for: 5)
+            player.pause()
+            return
+        }
         guard ticks >= 15 else { return }
         ticks = 0
         report()
@@ -395,7 +411,7 @@ final class PlayerModel {
         guard !isEnded, isPlaced else { return }
         report(position: duration, isClosing: true)
         isEnded = true
-        if Defaults[.autoNextEpisode], next != nil { return playNext() }
+        if Defaults[.autoNextEpisode], sleep != .endOfEpisode, next != nil { return playNext() }
         isFinished = true
         onStop?()
     }
