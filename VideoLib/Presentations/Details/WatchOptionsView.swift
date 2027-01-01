@@ -76,7 +76,7 @@ struct WatchOptionsView: View {
 
     @ViewBuilder
     private func episodes(_ season: MovieSeason) -> some View {
-        let schedule = EpisodeSchedule(store.details?.schedule)
+        let schedule = store.schedule
 
         if let next = schedule.nextRelease(season: season) {
             Label {

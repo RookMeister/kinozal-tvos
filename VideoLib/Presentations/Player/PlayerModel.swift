@@ -168,7 +168,7 @@ final class PlayerModel {
     }
 
     private func readWatched() async {
-        watchedHere = (try? await database.read { [voiceId = acting.voiceId] db in try LocalWatched.read(db, titleIds: [voiceId]) }) ?? LocalWatched()
+        watchedHere = (try? await database.read { [voiceId = acting.voiceId] db in try LocalWatched.read(db, titleId: voiceId) }) ?? LocalWatched()
     }
 
     // MARK: Choices
@@ -498,7 +498,10 @@ final class PlayerModel {
         item.externalMetadata = metadata
         guard let url = URL(string: details.poster) else { return }
         observations.append(Task {
-            guard let data = try? await KingfisherManager.shared.retrieveImage(with: url).image.pngData(), !Task.isCancelled else { return }
+            guard let image = try? await KingfisherManager.shared.retrieveImage(with: url).image,
+                  // Off the main thread: a large poster takes a while, just as the film starts.
+                  let data = await Task.detached(operation: { image.pngData() }).value, !Task.isCancelled
+            else { return }
             item.externalMetadata = metadata + [Self.metadata(.commonIdentifierArtwork, data as NSData)]
         })
     }
