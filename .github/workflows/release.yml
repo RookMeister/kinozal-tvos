@@ -1,0 +1,28 @@
+# release-notes/X.Y.Z.md merged into main: a draft GitHub release vX.Y.Z with that text. No app file in it: a build signed
+# by a personal Apple account works only on its owner's box. The owner publishes the draft, and GitHub sets the tag then.
+name: Release draft
+
+on:
+  push:
+    branches: [main]
+    paths: ['release-notes/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/draft-release.sh
