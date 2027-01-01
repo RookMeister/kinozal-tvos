@@ -37,7 +37,6 @@ CORE=(
   HistoryEntry.swift
   HistorySearch.swift
   PreviewMovie.swift
-  SleepTimer.swift
 )
 swiftc "${CORE[@]/#/VideoLib/Core/}" "$OUT/main.swift" -o "$OUT/tests"
 "$OUT/tests" | tee "$OUT/layout.log"

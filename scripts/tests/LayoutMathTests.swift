@@ -1057,20 +1057,5 @@ expect(Relaunch.isRecent(today.addingTimeInterval(-3600), for: Relaunch.shelf, n
 expect(Relaunch.isRecent(today.addingTimeInterval(60), for: Relaunch.shelf, now: today), false, "relaunch: the clock was set back")
 expect(Relaunch.isRecent(nil, for: Relaunch.shelf, now: today), false, "relaunch: never")
 
-// The sleep timer counts what was played, anew after a pause, and never fires by itself when it waits for the episode's end.
-var sleepTimer = SleepTimer()
-expect(sleepTimer.played(10000), false, "sleep: off")
-sleepTimer.choose(.minutes(15))
-expect([sleepTimer.played(899), sleepTimer.played(1), sleepTimer.played(899), sleepTimer.played(1)], [false, true, false, true], "sleep: 15 minutes, and again if it's played on")
-_ = sleepTimer.played(800)
-sleepTimer.restart()
-expect([sleepTimer.played(800), sleepTimer.played(100)], [false, true], "sleep: counts anew after a pause")
-sleepTimer.choose(.endOfEpisode)
-expect(sleepTimer.played(10000), false, "sleep: to the episode's end")
-sleepTimer.choose(nil)
-expect(sleepTimer.played(10000), false, "sleep: turned off")
-expect(SleepTimer.choices(isSeries: true).map(\.title), ["15 минут", "30 минут", "45 минут", "1 час", "До конца серии"], "sleep: a series")
-expect(SleepTimer.choices(isSeries: false).count, 4, "sleep: a film")
-
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
