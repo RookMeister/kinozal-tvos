@@ -471,10 +471,11 @@ final class PlayerModel {
 
     /// What tvOS shows over the timeline and in «Инфо».
     private func describe(_ item: AVPlayerItem) {
-        let title = isSeries ? "\(details.nameRussian) · \(subtitle)" : details.nameRussian
+        // The size of the title is the system's: with the episode in it a long one takes two lines.
+        let line = isSeries ? "\(subtitle) · \(acting.name)" : acting.name
         var metadata = [
-            Self.metadata(.commonIdentifierTitle, title as NSString),
-            Self.metadata(.iTunesMetadataTrackSubTitle, acting.name as NSString),
+            Self.metadata(.commonIdentifierTitle, details.nameRussian as NSString),
+            Self.metadata(.iTunesMetadataTrackSubTitle, line as NSString),
             Self.metadata(.commonIdentifierDescription, details.description as NSString),
         ]
         if let genres = details.genres, !genres.isEmpty {
