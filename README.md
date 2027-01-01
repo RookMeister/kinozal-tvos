@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://rookmeister.github.io/kinozal-tvos/">Сайт КиноЗала для Apple TV</a>
+</p>
+
+<p align="center">
   <img alt="tvOS 26+" src="https://img.shields.io/badge/tvOS-26%2B-000000?logo=apple&logoColor=white">
   <img alt="Swift 6" src="https://img.shields.io/badge/SwiftUI-Swift_6-F05138?logo=swift&logoColor=white">
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-3DA639"></a>
