@@ -206,7 +206,7 @@ final class PlayerModel {
 
     /// Another voice-over of the same episode, at the same spot. What's on plays until its stream is here.
     func select(acting: MovieVoiceActing) {
-        guard acting.translatorId != self.acting.translatorId else { return }
+        guard acting.variant != self.acting.variant else { return }
         say("Озвучка: \(acting.name)…", for: 8)
         switching?.cancel()
         switching = Task { [favs = details.favs, isSeries, season, episode] in
@@ -471,10 +471,11 @@ final class PlayerModel {
 
     /// What tvOS shows over the timeline and in «Инфо».
     private func describe(_ item: AVPlayerItem) {
-        let title = isSeries ? "\(details.nameRussian) · \(subtitle)" : details.nameRussian
+        // The size of the title is the system's: with the episode in it a long one takes two lines.
+        let line = isSeries ? "\(subtitle) · \(acting.name)" : acting.name
         var metadata = [
-            Self.metadata(.commonIdentifierTitle, title as NSString),
-            Self.metadata(.iTunesMetadataTrackSubTitle, acting.name as NSString),
+            Self.metadata(.commonIdentifierTitle, details.nameRussian as NSString),
+            Self.metadata(.iTunesMetadataTrackSubTitle, line as NSString),
             Self.metadata(.commonIdentifierDescription, details.description as NSString),
         ]
         if let genres = details.genres, !genres.isEmpty {

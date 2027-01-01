@@ -64,6 +64,9 @@ struct LibraryMenu: View {
                         Button("Перенести в «\(segment.title)»") { store.send(.moveTo(movie, segment)) }
                     }
                 }
+                if let id = movie.watchLaterId.id, store.overrides[id] != nil {
+                    Button("Определять автоматически") { store.send(.moveTo(movie, nil)) }
+                }
             }
         }
         Button("Убрать из списка") { store.send(.remove(movie)) }

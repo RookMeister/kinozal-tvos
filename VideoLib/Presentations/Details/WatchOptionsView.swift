@@ -43,6 +43,9 @@ struct WatchOptionsView: View {
                         Label(store.selectedQuality ?? "Качество", systemImage: "slider.horizontal.3")
                     }
                 }
+                if let details = store.details, let schedule = details.schedule, !schedule.isEmpty {
+                    ScheduleButton(title: details.nameRussian, schedule: schedule, selection: store)
+                }
             }
             .font(.callout)
             .buttonBorderShape(.capsule)
@@ -89,13 +92,15 @@ struct WatchOptionsView: View {
                 LazyHStack(spacing: Metrics.gap) {
                     ForEach(season.episodes) { episode in
                         let isWatched = store.state.isWatched(season, episode)
+                        let progress = store.state.progress(season, episode)
                         EpisodeTile(
                             episode: episode,
                             name: schedule.entry(season: season.seasonId, episode: episode.episodeId)?.name,
                             date: schedule.entry(season: season.seasonId, episode: episode.episodeId)?.date,
                             isCurrent: episode == store.selectedEpisode,
+                            isStarted: progress != nil,
                             isWatched: isWatched,
-                            progress: store.state.progress(season, episode)
+                            progress: progress
                         ) {
                             play(episode)
                         }
@@ -105,6 +110,7 @@ struct WatchOptionsView: View {
                             }
                         }
                     }
+                    ForEach(schedule.announced(after: season), id: \.title) { AnnouncedEpisodeTile(entry: $0) }
                 }
             }
             .scrollClipDisabled()
@@ -124,11 +130,13 @@ struct EpisodeTile: View {
     let name: String?
     var date: String?
     let isCurrent: Bool
+    /// Left partway, or on now: only then it has the play mark.
+    let isStarted: Bool
     let isWatched: Bool
     let progress: Double?
     let play: () -> Void
 
-    private static let size = CGSize(width: 400, height: 225)
+    static let size = CGSize(width: 400, height: 225)
 
     var body: some View {
         Button(action: play) {
@@ -140,9 +148,9 @@ struct EpisodeTile: View {
                     if isWatched {
                         Image(systemName: "checkmark.circle.fill")
                             .accessibilityLabel("Просмотрена")
-                    } else if isCurrent {
+                    } else if isStarted {
                         Image(systemName: "play.circle.fill")
-                            .accessibilityLabel("Вы здесь")
+                            .accessibilityLabel("Начата")
                     }
                 }
                 Text(verbatim: name ?? "")
@@ -165,5 +173,46 @@ struct EpisodeTile: View {
             .hoverEffect(.highlight)
         }
         .buttonStyle(.borderless)
+    }
+}
+
+/// An episode the schedule announces but the voice-over doesn't have yet: outlined, with its day. There's nothing to press,
+/// but the remote has to stop at it, or the row wouldn't scroll to it.
+private struct AnnouncedEpisodeTile: View {
+    let entry: EpisodeSchedule.Entry
+
+    @FocusState private var isFocused: Bool
+
+    /// «26 ноября»; once its day has come, that it isn't here yet.
+    private var day: String {
+        guard !entry.date.isEmpty else { return "Скоро" }
+        let date = EpisodeSchedule.withoutYear(entry.date)
+        return EpisodeSchedule.hasAired(entry) ? "Вышла \(date), в этой озвучке ещё нет" : "Выйдет \(date)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "\(entry.episode) серия")
+                .font(.headline)
+            Text(verbatim: entry.name ?? "")
+                .font(.callout)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(verbatim: day)
+                .font(.caption)
+                .lineLimit(2)
+        }
+        .foregroundStyle(isFocused ? .primary : .secondary)
+        .padding(28)
+        .frame(width: EpisodeTile.size.width, height: EpisodeTile.size.height, alignment: .topLeading)
+        .overlay {
+            RoundedRectangle(cornerRadius: 32)
+                .strokeBorder(.white.opacity(isFocused ? 0.8 : 0.25), style: StrokeStyle(lineWidth: isFocused ? 4 : 2, dash: [12, 8]))
+        }
+        .scaleEffect(isFocused ? 1.05 : 1)
+        .animation(.easeOut(duration: 0.2), value: isFocused)
+        .focusable()
+        .focused($isFocused)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -23,6 +23,10 @@ struct DetailsView: View {
                     header(details)
                     if let selection = store.scope(state: \.selection, action: \.selection) {
                         WatchOptionsView(store: selection, popularity: details.voiceActingRating ?? []) { store.send(.episodeTapped($0)) }
+                    } else if details.schedule?.isEmpty == false {
+                        // Nothing to play yet, but the days are known.
+                        ScheduleButton(title: details.nameRussian, schedule: details.schedule ?? [], selection: nil)
+                            .focusSection()
                     }
                     DetailsShelves(details: details)
                 }
@@ -130,15 +134,6 @@ private struct DetailsActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if let note = store.selection?.nextEpisodeNote, store.selection?.error == nil {
-                Label {
-                    Text(verbatim: note.text)
-                } icon: {
-                    Image(systemName: "calendar")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
             if let position = store.selection?.resumePosition, store.selection?.error == nil {
                 Label {
                     Text(verbatim: "Остановились на \(position.clock)")
@@ -190,6 +185,19 @@ private struct DetailsActions: View {
             Text(verbatim: error.base.kpMessage)
                 .foregroundStyle(.secondary)
             Button("Повторить") { store.send(.selection(.retry)) }
+        } else if let note = selection.nextEpisodeNote, store.pendingPlay == nil {
+            // The last episode out is watched: nothing to press until the next one, the episodes below still play.
+            Label {
+                Text(verbatim: note.text)
+            } icon: {
+                Image(systemName: "clock")
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 40)
+            .frame(height: 66)
+            .background(.white.opacity(0.12), in: .capsule)
         } else {
             Button {
                 store.send(.watchTapped(startOver: false))
@@ -221,7 +229,7 @@ private struct DetailsActions: View {
 
     /// «Продолжить · 2 сезон, 5 серия»: where in it is said over the buttons, together they make too long a button.
     private func title(_ selection: MovieSelectionFeature.State) -> String {
-        let action = selection.resumePosition != nil ? "Продолжить" : selection.nextEpisodeNote == nil ? "Смотреть" : "Пересмотреть"
+        let action = selection.resumePosition != nil ? "Продолжить" : "Смотреть"
         guard let season = selection.selectedSeason, let episode = selection.selectedEpisode else { return action }
         // The only season needn't be named.
         let place = selection.seasons?.count == 1 ? nil : HistoryText.numbered(season.seasonId, "сезон")
@@ -370,6 +378,8 @@ private struct AboutButton: View {
 private struct DetailsShelves: View {
     let details: MovieDetailed
 
+    @Default(.titleMarks) private var titleMarks
+    @Environment(\.kpWatchHistory) private var history
     @Environment(\.openRoute) private var openRoute
 
     private static let photo = CGSize(width: 200, height: 200)
@@ -386,8 +396,17 @@ private struct DetailsShelves: View {
                         Text(verbatim: part.current ? "\(part.year) · вы здесь" : part.year)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        let status = watchedStatus(part)
+                        Label {
+                            Text(verbatim: status.watched ? WatchedStatus.text(status.date) : "Не просмотрено")
+                        } icon: {
+                            Image(systemName: status.watched ? "checkmark.circle.fill" : "circle")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(status.watched ? .primary : .secondary)
+                        .lineLimit(1)
                     }
-                    .frame(width: 380, height: 130, alignment: .leading)
+                    .frame(width: 380, height: 180, alignment: .leading)
                     .padding(24)
                 }
                 .buttonStyle(.card)
@@ -399,6 +418,26 @@ private struct DetailsShelves: View {
         }
         people("Режиссёры", details.producer)
         people("В ролях", details.actors)
+        links("Жанры и страны", (details.genres ?? []).map(PageLink.init) + (details.countries ?? []).map(PageLink.init))
+        links("В списках", (details.lists ?? []).map(PageLink.init))
+        links("Подборки", (details.collections ?? []).map(PageLink.init))
+    }
+
+    private func watchedStatus(_ part: MovieFranchisePart) -> WatchedStatus {
+        // This title's own line may have no address.
+        let id = part.current ? details.movieId.id : part.franchiseId?.id
+        return WatchedStatus(mark: id.flatMap { titleMarks[$0] }, history: history[id])
+    }
+
+    @ViewBuilder
+    private func links(_ title: String, _ links: [PageLink]) -> some View {
+        if !links.isEmpty {
+            ShelfRow(title: title, items: links) { link in
+                Button(link.title) { openRoute(link.route) }
+                    .font(.callout)
+                    .buttonBorderShape(.capsule)
+            }
+        }
     }
 
     @ViewBuilder
@@ -420,5 +459,37 @@ private struct DetailsShelves: View {
                 .buttonBorderShape(.circle)
             }
         }
+    }
+}
+
+/// A genre, a country, a list or a collection the title is in.
+private struct PageLink: Identifiable {
+    let id: UUID
+    let title: String
+    let route: Destinations
+
+    init(_ genre: MovieGenre) {
+        id = genre.id
+        title = genre.name
+        route = .genre(genre)
+    }
+
+    init(_ country: MovieCountry) {
+        id = country.id
+        title = country.name
+        route = .country(country)
+    }
+
+    init(_ collection: MoviesCollection) {
+        id = collection.id
+        title = collection.name
+        route = .collection(collection)
+    }
+
+    /// «Лучшие детективы · 12 место».
+    init(_ list: MovieList) {
+        id = list.id
+        title = list.moviePosition.map { "\(list.name) · \($0) место" } ?? list.name
+        route = .list(list)
     }
 }
