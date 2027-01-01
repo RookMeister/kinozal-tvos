@@ -112,6 +112,8 @@ struct RootView: View {
     private func leave() {
         let time = UIApplication.shared.beginBackgroundTask()
         Task {
+            // No time left for «Отменить».
+            await store.send(.watchingLater(.removalTimeIsUp)).finish()
             await ViewingLog.recordPlaying()
             await HistorySync.shared.sync()
             UIApplication.shared.endBackgroundTask(time)
@@ -142,6 +144,18 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             // A title's page says it itself.
             if let siteBan, store.path.isEmpty { SiteClosedBar(ban: siteBan) }
+        }
+        .overlay(alignment: .bottom) {
+            if let removal = store.watchingLater.removal {
+                RemovalBar(name: removal.name) {
+                    store.send(.watchingLater(.removalUndone), animation: .easeInOut)
+                } close: {
+                    store.send(.watchingLater(.removalTimeIsUp), animation: .easeInOut)
+                }
+                // Another title: the focus comes to its button anew.
+                .id(removal.watchLaterId)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
     }
 

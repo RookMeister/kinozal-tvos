@@ -36,6 +36,10 @@ final class PlayerModel {
     private(set) var notice: String?
     /// The credits are on.
     private(set) var isEnding = false
+    /// The next episode starts by itself in so many seconds (see `ViewingRule.nextIn`).
+    private(set) var nextIn: Int?
+    /// «Смотреть титры»: not offered any more until the episode's end.
+    private(set) var isNextPutAway = false
     /// The last thing there was to play has ended: the player closes.
     private(set) var isFinished = false
     /// It ended (see `isFinished`) or can't go on (see `error`).
@@ -200,6 +204,12 @@ final class PlayerModel {
         }
     }
 
+    /// The next episode starts by itself at the end of this one.
+    var startsNext: Bool { Defaults[.autoNextEpisode] && next != nil }
+
+    /// «Смотреть титры»; the next episode still starts after them.
+    func putNextAway() { isNextPutAway = true }
+
     func playNext() {
         if let next { play(next.season, next.episode) }
     }
@@ -270,6 +280,7 @@ final class PlayerModel {
         stream = nil
         subtitleGroup = nil
         (isPlaced, isEnded, isEnding, ticks, played) = (false, false, false, 0, 0)
+        (nextIn, isNextPutAway) = (nil, false)
         ViewingLog.isPlaying(nil)
     }
 
@@ -382,6 +393,9 @@ final class PlayerModel {
         guard let duration else { return }
         let isEnding = seconds >= duration - ViewingRule.credits
         if isEnding != self.isEnding { self.isEnding = isEnding }
+        if !isEnding, isNextPutAway { isNextPutAway = false }
+        let nextIn = isEnding && startsNext ? ViewingRule.nextIn(duration - seconds) : nil
+        if nextIn != self.nextIn { self.nextIn = nextIn }
         guard player.timeControlStatus == .playing else { return }
         if isOwnHistory { ViewingLog.isPlaying(.init(item: viewingItem, position: min(seconds, duration).rounded(), duration: duration)) }
         ticks += 1
@@ -395,7 +409,7 @@ final class PlayerModel {
         guard !isEnded, isPlaced else { return }
         report(position: duration, isClosing: true)
         isEnded = true
-        if Defaults[.autoNextEpisode], next != nil { return playNext() }
+        if startsNext { return playNext() }
         isFinished = true
         onStop?()
     }

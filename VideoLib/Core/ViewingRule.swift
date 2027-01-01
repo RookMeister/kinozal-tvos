@@ -55,6 +55,11 @@ enum ViewingRule {
     /// The last seconds count as the credits.
     static let credits: Double = 90
 
+    /// What the button of the next episode says in the last minute: in fives, so that it doesn't change every second.
+    static func nextIn(_ left: Double) -> Int? {
+        left > 0 && left <= 60 ? Int((left / 5).rounded(.up)) * 5 : nil
+    }
+
     /// Where to go on from: seconds in, `watched`, or nil for the start (at the end, with the mark taken off).
     static func place(position: Double, duration: Double, finished: Bool) -> Double? {
         let isAtEnd = duration <= 0 || position >= duration - credits

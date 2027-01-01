@@ -57,6 +57,9 @@ struct PlayerChoices: Equatable {
     let isSeries: Bool
     /// The credits are on and there's a next episode.
     let offersNext: Bool
+    /// It starts by itself, and in how long; nil seconds: more than a minute.
+    let startsNext: Bool
+    let nextIn: Int?
 
     @MainActor init(_ model: PlayerModel) {
         qualities = model.movie.getAvailableQualities().reversed()
@@ -64,7 +67,9 @@ struct PlayerChoices: Equatable {
         actings = model.details.voiceActing ?? []
         acting = model.acting
         isSeries = model.isSeries
-        offersNext = model.isEnding && model.next != nil
+        offersNext = model.isEnding && model.next != nil && !model.isNextPutAway
+        startsNext = offersNext && model.startsNext
+        nextIn = offersNext ? model.nextIn : nil
     }
 }
 
@@ -85,11 +90,15 @@ private struct PlayerScreen: UIViewControllerRepresentable {
         let old = session.shown
         session.shown = choices
         if old?.menus != choices.menus { controller.transportBarCustomMenuItems = menus() }
-        if old?.offersNext != choices.offersNext {
-            controller.contextualActions = choices.offersNext
-                ? [UIAction(title: "Следующая серия", image: UIImage(systemName: "forward.end.fill")) { [model] _ in model.playNext() }]
-                : []
-        }
+        if old?.nextActions != choices.nextActions { controller.contextualActions = nextActions() }
+    }
+
+    /// Over the credits.
+    private func nextActions() -> [UIAction] {
+        guard choices.offersNext else { return [] }
+        let title = choices.nextIn.map { "Следующая серия через \($0) с" } ?? "Следующая серия"
+        let next = UIAction(title: title, image: UIImage(systemName: "forward.end.fill")) { [model] _ in model.playNext() }
+        return choices.startsNext ? [next, UIAction(title: "Смотреть титры") { [model] _ in model.putNextAway() }] : [next]
     }
 
     private func menus() -> [UIMenuElement] {
@@ -152,6 +161,7 @@ final class SwipeToScrub: NSObject, UIGestureRecognizerDelegate {
 
 private extension PlayerChoices {
     var menus: [String] { [quality, acting.variant] + qualities + actings.map(\.variant) }
+    var nextActions: [Int] { offersNext ? [startsNext ? 1 : 0, nextIn ?? 0] : [] }
 }
 
 /// «Серии» under the timeline: the season that's on, and the others in its menu.

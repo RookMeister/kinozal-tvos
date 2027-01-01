@@ -239,7 +239,7 @@ private struct DetailsActions: View {
     /// Its card in «Досмотреть», while there is something left to watch: a watched title isn't offered its lists here
     /// (holding its card down in the library still does).
     private var listed: MovieWatchLater? {
-        guard let card = library.movies.data?.first(where: { $0.watchLaterId.id != nil && $0.watchLaterId.id == store.id.id }) else { return nil }
+        guard let card = library.movies.data?.first(where: { $0.watchLaterId.id != nil && $0.watchLaterId.id == store.id.id }), !library.state.isTakenOff(card) else { return nil }
         // The page knows of a tick before the library does.
         let isTicked = store.selection?.siteWatched ?? card.watched
         // A film may also be played to its end without the site's tick. A series between episodes is still in progress.
