@@ -130,15 +130,6 @@ private struct DetailsActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if let note = store.selection?.nextEpisodeNote, store.selection?.error == nil {
-                Label {
-                    Text(verbatim: note.text)
-                } icon: {
-                    Image(systemName: "calendar")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
             if let position = store.selection?.resumePosition, store.selection?.error == nil {
                 Label {
                     Text(verbatim: "Остановились на \(position.clock)")
@@ -190,6 +181,19 @@ private struct DetailsActions: View {
             Text(verbatim: error.base.kpMessage)
                 .foregroundStyle(.secondary)
             Button("Повторить") { store.send(.selection(.retry)) }
+        } else if let note = selection.nextEpisodeNote, store.pendingPlay == nil {
+            // The last episode out is watched: nothing to press until the next one, the episodes below still play.
+            Label {
+                Text(verbatim: note.text)
+            } icon: {
+                Image(systemName: "clock")
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 40)
+            .frame(height: 66)
+            .background(.white.opacity(0.12), in: .capsule)
         } else {
             Button {
                 store.send(.watchTapped(startOver: false))
@@ -221,7 +225,7 @@ private struct DetailsActions: View {
 
     /// «Продолжить · 2 сезон, 5 серия»: where in it is said over the buttons, together they make too long a button.
     private func title(_ selection: MovieSelectionFeature.State) -> String {
-        let action = selection.resumePosition != nil ? "Продолжить" : selection.nextEpisodeNote == nil ? "Смотреть" : "Пересмотреть"
+        let action = selection.resumePosition != nil ? "Продолжить" : "Смотреть"
         guard let season = selection.selectedSeason, let episode = selection.selectedEpisode else { return action }
         // The only season needn't be named.
         let place = selection.seasons?.count == 1 ? nil : HistoryText.numbered(season.seasonId, "сезон")
