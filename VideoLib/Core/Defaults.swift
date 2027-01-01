@@ -1,4 +1,3 @@
-import AVFoundation
 import Defaults
 import SwiftUI
 
@@ -7,14 +6,6 @@ extension PremiumGate: Defaults.Serializable {}
 extension Defaults.Keys {
     static let mirror = Key<URL>("mirror", default: Const.mirror)
     static let defaultQuality = Key<DefaultQuality>("default_quality", default: .highest) // ready to play in one press
-
-    static let spatialAudio = Key<SpatialAudio>("spatial_audio", default: .off)
-    static let videoGravity = Key<VideoGravity>("video_gravity", default: .fit)
-    static let ambientLight = Key<Bool>("ambient_light", default: false)
-    static let mediaControlButtonIsSeeking = Key<Bool>("media_control_button_is_seeking", default: false)
-    static let rate = Key<Float>("rate", default: 1.0)
-    static let volume = Key<Float>("volume", default: 1.0)
-    static let isMuted = Key<Bool>("is_muted", default: false)
 
     static let cache = Key<Cache>("cache", default: .all)
 
