@@ -35,13 +35,11 @@ extension MovieSelectionFeature {
 
         return .concatenate(
             cancel,
-            .run { [known = state.readSeasons[selectedActing.translatorId]] send in
+            .run { send in
                 // Where the episodes were left first (a local read): which one opens depends on it.
                 await send(.positionsLoaded(readPositions(selectedActing)))
 
-                let result = await Result {
-                    if let known { known } else { try await movieDetailsRepository.getSeriesSeasons(movieId: movieId, voiceActing: selectedActing, favs: details.favs) }
-                }
+                let result = await Result { try await movieDetailsRepository.getSeriesSeasons(movieId: movieId, voiceActing: selectedActing, favs: details.favs) }
 
                 await send(.seasonsLoaded(result), animation: .easeInOut)
             }

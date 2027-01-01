@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Defaults
 import SwiftUI
 
 /// The voice-overs, and for a series its seasons and episodes. An episode's tile starts it at once.
@@ -8,13 +9,21 @@ struct WatchOptionsView: View {
     let popularity: [MovieVoiceActingRating]
     let play: (MovieEpisode) -> Void
 
+    @Default(.isUserPremium) private var isUserPremium
+
     private var actings: [MovieVoiceActing] { store.details?.voiceActing ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
             HStack(spacing: 30) {
                 if actings.count > 1, store.selectedActing != nil {
-                    VoiceButton(store: store, actings: actings, popularity: popularity)
+                    Menu {
+                        Picker("Озвучка", selection: $store.selectedActing) {
+                            ForEach(actings) { Text(verbatim: name($0)).tag(MovieVoiceActing?.some($0)) }
+                        }
+                    } label: {
+                        Label("Озвучка: \(store.selectedActing?.name ?? "")", systemImage: "person.wave.2")
+                    }
                 }
                 if let seasons = store.seasons, seasons.count > 1 {
                     Menu {
@@ -47,6 +56,19 @@ struct WatchOptionsView: View {
                 }
             }
         }
+    }
+
+    /// «Дубляж · 42% · с рекламой».
+    private func name(_ acting: MovieVoiceActing) -> String {
+        var parts = [acting.name]
+        if let percent = popularity.first(where: { $0.name == acting.name })?.percent {
+            parts.append(percent < 1 ? "<1%" : "\(Int(percent.rounded()))%")
+        }
+        if acting.isAds == "1" { parts.append("с рекламой") }
+        if acting.isCamrip == "1" { parts.append("CAMRip") }
+        if acting.isDirector == "1" { parts.append("реж. версия") }
+        if acting.isPremium, isUserPremium == nil { parts.append("Premium") }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
