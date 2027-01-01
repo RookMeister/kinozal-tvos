@@ -181,6 +181,7 @@ struct PlayerEpisodesView: View {
                                     episode: episode,
                                     name: model.schedule.entry(season: season.seasonId, episode: episode.episodeId)?.name,
                                     isCurrent: season == model.season && episode == model.episode,
+                                    isStarted: season == model.season && episode == model.episode,
                                     isWatched: model.watchedHere.isWatched(model.acting.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId)),
                                     progress: nil
                                 ) {
