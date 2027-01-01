@@ -47,7 +47,7 @@ struct UpcomingView: View {
                 ForEach(reminders.sorted { ($0.day ?? .distantFuture) < ($1.day ?? .distantFuture) }) { reminder in
                     row(reminder.movie, detail: reminder.availableSince != nil ? "Уже можно смотреть" : reminder.releaseDate ?? "Дата пока неизвестна", note: nil)
                         .contextMenu {
-                            Button("Не ждать", role: .destructive) { reminders.removeAll { $0.id == reminder.id } }
+                            Button("Не ждать") { reminders.removeAll { $0.id == reminder.id } }
                         }
                 }
             }

@@ -16,9 +16,9 @@ struct MyShowsSettings: View {
             if hasToken {
                 SwitchRow(title: "Отмечать просмотренное из плеера", isOn: $scrobble)
                 SwitchRow(title: "Кнопка «Отметить просмотренным» отмечает и там", isOn: $markButton)
-                Button("Отключить MyShows", role: .destructive) { isDisconnecting = true }
+                Button("Отключить MyShows") { isDisconnecting = true }
                     .confirmationDialog("Отключить MyShows?", isPresented: $isDisconnecting, titleVisibility: .visible) {
-                        Button("Отключить", role: .destructive) {
+                        Button("Отключить") {
                             MyShowsToken.delete()
                             hasToken = false
                         }

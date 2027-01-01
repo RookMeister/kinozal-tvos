@@ -257,7 +257,7 @@ private struct DetailsActions: View {
                 Section("«Досмотреть»") { LibraryMenu(store: library, movie: listed, offersTick: false) }
             }
             if isStillAwaited {
-                Button("Не ждать", role: .destructive) { store.send(.reminderTapped) }
+                Button("Не ждать") { store.send(.reminderTapped) }
             }
         } label: {
             Label("Ещё", systemImage: "ellipsis").roundIcon()

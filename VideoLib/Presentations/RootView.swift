@@ -31,7 +31,7 @@ struct RootView: View {
                 SignInView(store: store)
             }
             .confirmationDialog("Выйти из аккаунта?", isPresented: $store.isSignOutPresented, titleVisibility: .visible) {
-                Button("Выйти", role: .destructive) { store.send(.signOutConfirmed) }
+                Button("Выйти") { store.send(.signOutConfirmed) }
                 Button("Отмена", role: .cancel) {}
             } message: {
                 Text("История этого аккаунта вернётся, когда вы войдёте снова.")

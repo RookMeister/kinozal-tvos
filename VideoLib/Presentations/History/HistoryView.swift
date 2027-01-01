@@ -94,7 +94,7 @@ private struct HistoryList: View {
         .task(id: Ask(filter: filter, query: list.query, version: version)) { await show() }
         .fullScreenCover(item: $redated) { HistoryDatePage(chosen: $0) }
         .confirmationDialog("Удалить из «Истории»?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleted) { chosen in
-            Button(chosen.lines.count > 1 ? "Удалить: \(chosen.lines.count)" : "Удалить", role: .destructive) { delete(chosen) }
+            Button(chosen.lines.count > 1 ? "Удалить: \(chosen.lines.count)" : "Удалить") { delete(chosen) }
             Button("Отмена", role: .cancel) {}
         } message: { chosen in
             Text(verbatim: "\(chosen.fullName)\n\n\(chosen.lines.count == 1 ? "Запись пропадёт" : "Записи этого дня пропадут") из «Истории» и «Итогов». Галочки и место просмотра останутся, на сайте и в MyShows ничего не изменится.")
@@ -302,7 +302,7 @@ private struct HistoryList: View {
     private func actions(_ lines: [HistoryLine]) -> some View {
         let isOne = lines.count == 1
         Button(isOne ? "Изменить дату" : "Изменить дату всех серий за день") { redated = HistoryChosen(lines: lines) }
-        Button(isOne ? "Удалить из «Истории»" : "Удалить серии за день из «Истории»", role: .destructive) { deleted = HistoryChosen(lines: lines) }
+        Button(isOne ? "Удалить из «Истории»" : "Удалить серии за день из «Истории»") { deleted = HistoryChosen(lines: lines) }
     }
 }
 
