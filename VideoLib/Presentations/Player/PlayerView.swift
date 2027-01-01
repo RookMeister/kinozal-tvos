@@ -96,7 +96,7 @@ private struct PlayerScreen: UIViewControllerRepresentable {
         var menus: [UIMenuElement] = []
         if choices.actings.count > 1 {
             menus.append(UIMenu(title: "Озвучка", image: UIImage(systemName: "person.wave.2"), options: .singleSelection, children: choices.actings.map { acting in
-                UIAction(title: acting.name, state: acting.translatorId == choices.acting.translatorId ? .on : .off) { [model] _ in model.select(acting: acting) }
+                UIAction(title: acting.isDirector == "1" ? "\(acting.name) · реж. версия" : acting.name, state: acting.variant == choices.acting.variant ? .on : .off) { [model] _ in model.select(acting: acting) }
             }))
         }
         if choices.qualities.count > 1 {
@@ -151,7 +151,7 @@ final class SwipeToScrub: NSObject, UIGestureRecognizerDelegate {
 }
 
 private extension PlayerChoices {
-    var menus: [String] { [quality, acting.translatorId] + qualities + actings.map(\.translatorId) }
+    var menus: [String] { [quality, acting.variant] + qualities + actings.map(\.variant) }
 }
 
 /// «Серии» under the timeline: the season that's on, and the others in its menu.

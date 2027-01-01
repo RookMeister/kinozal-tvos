@@ -206,7 +206,7 @@ final class PlayerModel {
 
     /// Another voice-over of the same episode, at the same spot. What's on plays until its stream is here.
     func select(acting: MovieVoiceActing) {
-        guard acting.translatorId != self.acting.translatorId else { return }
+        guard acting.variant != self.acting.variant else { return }
         say("Озвучка: \(acting.name)…", for: 8)
         switching?.cancel()
         switching = Task { [favs = details.favs, isSeries, season, episode] in
