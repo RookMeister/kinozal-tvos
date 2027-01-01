@@ -40,7 +40,7 @@ struct BookmarksView: View {
             FolderNameView(store: store)
         }
         .confirmationDialog("Удалить папку «\(deleted?.name ?? "")»?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleted) { bookmark in
-            Button("Удалить", role: .destructive) { store.send(.deleteBookmark(bookmark)) }
+            Button("Удалить") { store.send(.deleteBookmark(bookmark)) }
             Button("Отмена", role: .cancel) {}
         } message: { _ in
             Text("Закладки в ней пропадут и на сайте.")
@@ -96,7 +96,7 @@ struct BookmarksView: View {
     @ViewBuilder
     private func actions(_ bookmark: Bookmark) -> some View {
         Button("Переименовать") { store.send(.renameTapped(bookmark)) }
-        Button("Удалить", role: .destructive) { deleted = bookmark }
+        Button("Удалить") { deleted = bookmark }
     }
 
     private func grid(_ movies: [MovieSimple]) -> some View {
@@ -105,7 +105,7 @@ struct BookmarksView: View {
                 PosterCard(movie: movie)
                     .posterMenu(movie) {
                         if let id = movie.movieId.id {
-                            Button("Убрать из папки", role: .destructive) { store.send(.removeMovies([id])) }
+                            Button("Убрать из папки") { store.send(.removeMovies([id])) }
                         }
                     }
                     .onAppear {

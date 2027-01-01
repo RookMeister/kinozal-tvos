@@ -42,7 +42,7 @@ struct SettingsView: View {
                     }
                     Button("Адрес сайта") { isAddressShown = true }
                     if isLoggedIn {
-                        Button("Выйти", role: .destructive) { appRouter.present(.signOut) }
+                        Button("Выйти") { appRouter.present(.signOut) }
                     }
                 }
 

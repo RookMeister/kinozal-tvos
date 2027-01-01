@@ -26,8 +26,8 @@ struct SearchView: View {
                                 ForEach(store.recent, id: \.self) { query in
                                     Button(query) { store.send(.recentTapped(query)) }
                                         .contextMenu {
-                                            Button("Убрать", role: .destructive) { store.send(.recentRemoved(query)) }
-                                            Button("Очистить недавние запросы", role: .destructive) { store.send(.recentCleared) }
+                                            Button("Убрать") { store.send(.recentRemoved(query)) }
+                                            Button("Очистить недавние запросы") { store.send(.recentCleared) }
                                         }
                                 }
                                 Button("Очистить", systemImage: "xmark") { store.send(.recentCleared) }

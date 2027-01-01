@@ -69,6 +69,6 @@ struct LibraryMenu: View {
                 }
             }
         }
-        Button("Убрать из списка", role: .destructive) { store.send(.remove(movie)) }
+        Button("Убрать из списка") { store.send(.remove(movie)) }
     }
 }
