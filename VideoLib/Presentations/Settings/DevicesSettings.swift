@@ -29,9 +29,9 @@ struct DevicesSettings: View {
                     .disabled(!isLoggedIn)
                 }
                 if !sync.isWithMac, !sync.isSignedOut { Button("Ввести код с Mac", action: enterCode) }
-                Button("Отключить синхронизацию", role: .destructive) { isDisconnecting = true }
+                Button("Отключить синхронизацию") { isDisconnecting = true }
                     .confirmationDialog("Отключить синхронизацию?", isPresented: $isDisconnecting, titleVisibility: .visible) {
-                        Button("Отключить", role: .destructive) {
+                        Button("Отключить") {
                             Task { await HistorySync.shared.disconnect() }
                         }
                         Button("Отмена", role: .cancel) {}
