@@ -228,9 +228,15 @@ private struct DetailsActions: View {
         return "\(action) · \([place, HistoryText.numbered(episode.episodeId, "серия")].compactMap { $0 }.joined(separator: ", "))"
     }
 
-    /// Its card in «Досмотреть».
+    /// Its card in «Досмотреть», while there is something left to watch: a watched title isn't offered its lists here
+    /// (holding its card down in the library still does).
     private var listed: MovieWatchLater? {
-        library.movies.data?.first { $0.watchLaterId.id != nil && $0.watchLaterId.id == store.id.id }
+        guard let card = library.movies.data?.first(where: { $0.watchLaterId.id != nil && $0.watchLaterId.id == store.id.id }) else { return nil }
+        // The page knows of a tick before the library does.
+        let isTicked = store.selection?.siteWatched ?? card.watched
+        // A film may also be played to its end without the site's tick. A series between episodes is still in progress.
+        let isFilmWatched = details.series == nil && store.selection?.isTitleWatched == true
+        return isTicked || isFilmWatched ? nil : card
     }
 
     private var chosenEpisode: (season: MovieSeason, episode: MovieEpisode)? {
