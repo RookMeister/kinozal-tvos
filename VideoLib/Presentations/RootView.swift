@@ -136,11 +136,13 @@ struct RootView: View {
     }
 
     private var sections: some View {
-        TabView(selection: $store.selectedTab) {
+        TabView(selection: Binding { store.selectedTab } set: { store.send(.tabChosen($0)) }) {
             // No `TabSection`: with one, a move to the left past the page's edge doesn't open the menu.
             ForEach(Tabs.menu) { tab($0) }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // From the menu «Назад» closes the app, also with a page open over the section: that page goes first.
+        .onExitCommand(perform: store.path.isEmpty ? nil : { store.send(.backFromMenu) })
         .overlay(alignment: .bottom) {
             // A title's page says it itself.
             if let siteBan, store.path.isEmpty { SiteClosedBar(ban: siteBan) }

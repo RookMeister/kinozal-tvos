@@ -71,6 +71,10 @@ struct AppFeature {
 
     enum Action: BindableAction {
         case binding(BindingAction<State>)
+        /// Pressed in the menu, maybe the section already on the screen.
+        case tabChosen(Tabs)
+        /// «Назад» pressed in the menu while a page is open over the section.
+        case backFromMenu
         case pages(IdentifiedActionOf<Pages>)
         case home(HomeFeature.Action)
         case search(SearchFeature.Action)
@@ -177,6 +181,18 @@ struct AppFeature {
                 guard let route = action.route else { return .none }
 
                 return .send(.pushRoute(route))
+
+            // The section on the screen, chosen again: back to its own page.
+            case let .tabChosen(tab):
+                if tab == state.selectedTab { state.path.removeAll() }
+                state.selectedTab = tab
+
+                return .none
+
+            case .backFromMenu:
+                _ = state.path.popLast()
+
+                return .none
 
             case let .pushRoute(route):
                 state.path.append(Path.State(route))
