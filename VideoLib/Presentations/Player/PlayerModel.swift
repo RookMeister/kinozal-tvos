@@ -495,6 +495,9 @@ final class PlayerModel {
         if let genres = details.genres, !genres.isEmpty {
             metadata.append(Self.metadata(.quickTimeMetadataGenre, genres.prefix(2).map(\.name).joined(separator: ", ") as NSString))
         }
+        if let age = details.ageRestriction, !age.isEmpty {
+            metadata.append(Self.metadata(.iTunesMetadataContentRating, age as NSString))
+        }
         item.externalMetadata = metadata
         guard let url = URL(string: details.poster) else { return }
         observations.append(Task {

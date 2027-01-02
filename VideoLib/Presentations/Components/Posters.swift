@@ -81,6 +81,9 @@ struct SiteImage: View {
             .alternativeSources([fallback.flatMap { URL(string: $0) }, PictureServer.twin(of: url)].compactMap { $0.map { .network($0) } })
             .onSuccess { PictureServer.answered($0.source.url) }
             .cacheOriginalImage()
+            // Two connections for all: the posters on screen go before those scrolled past. Not cancelled, as that may close the
+            // connection, and it's new ones that get cut off (see `SitePace`).
+            .reducePriorityOnDisappear(true)
             .placeholder { placeholder }
             .fade(duration: fade ?? 0.2)
             .forceTransition(fade != nil)
@@ -163,7 +166,8 @@ struct PosterCard: View {
                             .font(.caption2.bold())
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(.ultraThinMaterial, in: .capsule)
+                            // Not a material: that's a blur for every poster of the page.
+                            .background(.black.opacity(0.6), in: .capsule)
                             .padding(10)
                     }
                 }
